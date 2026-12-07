@@ -1,5 +1,6 @@
 import type { Clock, Scheduler } from '../time/ports';
 import { BACKOFF_SCHEDULES } from './backoff';
+import { LlmError } from './errors';
 import { pause } from './pause';
 import type { LlmAbortSignal, LlmClient, LlmRequest, LlmResult } from './request';
 import { callWithRetries } from './retry';
@@ -20,7 +21,8 @@ function withoutHaiku(request: LlmRequest): LlmRequest {
 interface Gate {
   /** Moves the cooldown end to the later of itself and now plus `ms`; never waits itself. */
   readonly extendCooldown: (ms: number) => Promise<void>;
-  send(inner: LlmClient, request: LlmRequest): Promise<LlmResult>;
+  /** Waits for the cooldown and a slot, then runs `task` holding it, so what `task` learns is known before the next waiter starts. */
+  readonly inSlot: <T>(signal: LlmAbortSignal | undefined, task: () => Promise<T>) => Promise<T>;
 }
 
 function createGate(scheduler: Scheduler, clock: Clock): Gate {
@@ -34,11 +36,11 @@ function createGate(scheduler: Scheduler, clock: Clock): Gate {
       coolUntil = Math.max(coolUntil, clock.now() + ms);
       return Promise.resolve();
     },
-    async send(inner, request) {
-      await waitForCooldown(request.signal);
-      const release = await slots.acquire(request.signal);
+    async inSlot(signal, task) {
+      await waitForCooldown(signal);
+      const release = await slots.acquire(signal);
       try {
-        return await inner.complete(request);
+        return await task();
       } finally {
         release();
       }
@@ -52,14 +54,16 @@ function createGate(scheduler: Scheduler, clock: Clock): Gate {
  *
  * - at most two calls in flight, the rest waiting in line (the slot);
  * - a rate limit pushes one cooldown end, `coolUntil`, to the later of its
- *   own wait and the one already set; every call waits for it before taking a
- *   slot, so a second rate-limited call does not retry sooner than the first;
+ *   own wait and the one already set; every call waits for it before it asks
+ *   for a slot, so a second rate-limited call does not retry sooner than the
+ *   first. A call already in line for a slot when a cooldown starts is not
+ *   held back, as in `llm.js:22-23, 43-44`;
  * - a refusal of Haiku switches it off for the session and resends the same
  *   call as `main` with `lowLatency`; any other refusal and every error but a
  *   rate limit end the call.
  *
- * Every attempt goes back through the cooldown and the slot, and a call given
- * up on (abort signal) leaves the line or the cooldown at once.
+ * Every attempt goes back through the cooldown and the slot, the model is
+ * chosen once the slot is taken (`llm.js:44-45`), and a call given up on (abort signal) leaves the line or the cooldown at once.
  *
  * The legacy decides a refusal's cause by asking again which model it would
  * send now (`llm.js:48`), so two concurrent refusals of Haiku threw the second
@@ -74,26 +78,26 @@ export function withSharedQueue(inner: LlmClient, scheduler: Scheduler, clock: C
   return {
     complete(request) {
       let sentToHaiku = false;
-      return callWithRetries(
-        (attempt) => {
-          sentToHaiku = request.tier === 'light' && haikuAvailable;
-          const sent =
-            request.tier === 'light' && !haikuAvailable ? withoutHaiku(request) : request;
-          return gate.send(inner, { ...sent, attempt });
-        },
-        {
-          schedule: SHARED_QUEUE_SCHEDULE,
-          scheduler,
-          ...(request.signal ? { signal: request.signal } : {}),
-          startAttempt: request.attempt ?? 0,
-          wait: gate.extendCooldown,
-          recoversAtOnce: (error) => {
-            const refusedHaiku = error.code === 'model_refused' && sentToHaiku;
-            if (refusedHaiku) haikuAvailable = false;
-            return refusedHaiku;
-          },
-        },
-      );
+      const refusedHaiku = (error: LlmError): boolean =>
+        error.code === 'model_refused' && sentToHaiku;
+      const sendOnce = async (attempt: number): Promise<LlmResult> => {
+        sentToHaiku = request.tier === 'light' && haikuAvailable;
+        const sent = request.tier === 'light' && !haikuAvailable ? withoutHaiku(request) : request;
+        try {
+          return await inner.complete({ ...sent, attempt });
+        } catch (error) {
+          if (error instanceof LlmError && refusedHaiku(error)) haikuAvailable = false;
+          throw error;
+        }
+      };
+      return callWithRetries((attempt) => gate.inSlot(request.signal, () => sendOnce(attempt)), {
+        schedule: SHARED_QUEUE_SCHEDULE,
+        scheduler,
+        ...(request.signal ? { signal: request.signal } : {}),
+        startAttempt: request.attempt ?? 0,
+        wait: gate.extendCooldown,
+        recoversAtOnce: refusedHaiku,
+      });
     },
   };
 }

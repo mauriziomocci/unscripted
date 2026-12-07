@@ -183,6 +183,34 @@ describe('withSharedQueue, two calls at once (llm.js:7-10, 22-23)', () => {
   });
 });
 
+describe('withSharedQueue, the model is chosen when the slot is taken (llm.js:44-45)', () => {
+  it('sends a queued light call as main with lowLatency once Haiku was switched off', async () => {
+    const { client, requests, settle } = pendingClient();
+    const { queue } = manualQueue(client);
+    const calls = [
+      queue.complete({ ...LIGHT, prompt: 'first' }),
+      queue.complete({ ...MAIN, prompt: 'second' }),
+      queue.complete({ ...LIGHT, prompt: 'queued' }),
+    ];
+    await flush();
+    settle[0]?.(refused());
+    await flush();
+    settle[1]?.(OK);
+    await flush();
+    expect(
+      requests.map(({ prompt, ...rest }) => ({ prompt, ...shape(rest as LlmRequest) })),
+    ).toEqual([
+      { prompt: 'first', tier: 'light', lowLatency: false, attempt: 0 },
+      { prompt: 'second', tier: 'main', lowLatency: false, attempt: 0 },
+      { prompt: 'queued', tier: 'main', lowLatency: true, attempt: 0 },
+      { prompt: 'first', tier: 'main', lowLatency: true, attempt: 1 },
+    ]);
+    settle[2]?.(OK);
+    settle[3]?.(OK);
+    await expect(Promise.all(calls)).resolves.toEqual([OK, OK, OK]);
+  });
+});
+
 describe('withSharedQueue, a call that gives up (llm.js:22-23)', () => {
   it('lets a call that gave up on waiting leave the queue without taking a slot', async () => {
     const { client, requests, settle } = pendingClient();

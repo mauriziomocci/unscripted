@@ -13,7 +13,7 @@ export interface RetryOptions {
   /**
    * An error the caller can mend by sending again with no wait (the shared
    * queue's refusal of Haiku). The resend takes one of the retries, as in the
-   * legacy (`llm.js:51`). May record what it learnt.
+   * legacy (`llm.js:51`). A pure question: whatever the caller learns from the refusal it records in `run`, before rethrowing.
    */
   readonly recoversAtOnce?: (error: LlmError) => boolean;
   /** Replaces the plain pause, for a caller that turns the wait into a cooldown shared by several calls. */
