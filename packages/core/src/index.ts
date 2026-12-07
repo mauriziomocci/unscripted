@@ -53,7 +53,9 @@ export { withSharedQueue } from './llm/sharedQueue';
 export { UnsupportedSchemaVersionError, migrateCharacter, migrations } from './migrate/index';
 export { createRng, type Rng } from './random/rng';
 export { toJsonSchema } from './schema/toJsonSchema';
+export type { Downloads, Speech } from './capabilities';
 export { StaleWriteError, StoreUnavailableError } from './store/errors';
+export type { Environment, GameCommit, GameStore, Store } from './store/gameStore';
 export type {
   ArchiveWarning,
   CharacterBatch,
