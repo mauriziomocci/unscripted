@@ -8,5 +8,6 @@ docs/
 .claude/
 packages/core/test/fixtures/characters/
 
+packages/core/prompts/
 packages/core/src/prompts/
 packages/core/src/content/

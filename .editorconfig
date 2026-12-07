@@ -10,3 +10,8 @@ trim_trailing_whitespace = true
 
 [*.md]
 trim_trailing_whitespace = false
+
+# Game content: the bytes are the prompt the model reads, so no editor may trim or append.
+[packages/core/prompts/**]
+trim_trailing_whitespace = false
+insert_final_newline = false
