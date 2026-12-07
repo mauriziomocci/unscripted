@@ -72,6 +72,11 @@ describe('the public surface of @unscripted/core', () => {
     expect(declaredTypes().filter((name) => !exported.has(name))).toEqual([]);
   });
 
+  it('exports nothing the contract does not declare, types included', () => {
+    const declared = new Set([...declaredValues(), ...declaredTypes(), ...INTERNAL_CONTRACT_TYPES]);
+    expect(compilerExports().filter((name) => !declared.has(name))).toEqual([]);
+  });
+
   it('exports for tests exactly the three suites and the in-memory store', () => {
     expect(Object.keys(testing).sort()).toEqual([
       'createMemoryCharacterStore',

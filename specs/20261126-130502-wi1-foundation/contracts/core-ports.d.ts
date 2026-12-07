@@ -204,6 +204,10 @@ export interface ArchiveClient {
 export interface ArchiveFileV1 { readonly schema: 'archivio/1'; readonly exported: string; readonly chars: readonly unknown[]; }
 
 export interface ArchiveDeps { readonly clock: Clock; readonly newId: () => string; }
+/** The planners' deps plus the ready-made characters `addPack` offers; none by default. */
+export interface StoreArchiveDeps extends ArchiveDeps { readonly packs?: readonly (readonly Character[])[]; }
+/** What a generation needs: the clock that stamps the preview and a timer for the retries' pauses; it saves nothing, so no id source. */
+export interface GeneratorDeps { readonly clock: Clock; readonly scheduler: Scheduler; }
 /** The single applier of the planners (R-18): server routes and LocalArchive both use it. */
 export declare class StoreArchive implements ArchiveClient {
   constructor(store: CharacterStore, deps: ArchiveDeps & { readonly packs?: readonly (readonly Character[])[] }); // packs: what addPack offers; none by default
@@ -252,7 +256,7 @@ export declare function buildGeneratorPrompt(options: GeneratorOptions, crew: re
 /** archGenParse (archfuturo.js:119-124); the result is an editor preview, never saved. */
 export declare function parseGeneratedCharacter(answer: unknown, role: string, clock: Clock): { character: CharacterInput } | { error: string };
 /** One logical call: kind 'archive-generate', tier 'main', schedule archiveGenerate (3 retries, archfuturo.js:109-116). */
-export declare function generateCharacter(llm: LlmClient, options: GeneratorOptions, crew: readonly Character[], deps: ArchiveDeps & { readonly scheduler: Scheduler }): Promise<{ character: CharacterInput } | { error: string }>; // the scheduler paces the rate-limit retries; a failed model call throws its LlmError
+export declare function generateCharacter(llm: LlmClient, options: GeneratorOptions, crew: readonly Character[], deps: GeneratorDeps): Promise<{ character: CharacterInput } | { error: string }>; // the scheduler paces the rate-limit retries; a failed model call throws its LlmError
 /** Distinct styles already used for a role, listed by the dialog (archfuturo.js:127, 136). */
 export declare function stylesForRole(crew: readonly Character[], role: string): readonly string[];
 

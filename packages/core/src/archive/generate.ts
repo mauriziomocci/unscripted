@@ -128,15 +128,12 @@ export interface GeneratorDeps extends Pick<ArchiveDeps, 'clock'> {
   readonly scheduler: Scheduler;
 }
 
-/** Links the sheet's relations by name to the characters that exist, as the legacy does before the editor opens (`archfuturo.js:148`). */
-function withLinksResolved(input: CharacterInput, everyone: readonly Character[]): CharacterInput {
-  return resolveRelations(input, undefined, everyone);
-}
-
 /**
  * The «✨ Genera» call: builds the prompt, asks the model once (with the
  * retries of a rate limit), and returns the sheet as an editor preview, or the
- * refusal message of a bad answer. It never saves; `crew` is the whole archive.
+ * refusal message of a bad answer. Its relations by name are linked to the
+ * crew that exists, before the editor opens (`archfuturo.js:148`); a sheet
+ * not saved yet has no id, so it can link to anyone. It never saves; `crew` is the whole archive.
  * An error of the model call reaches the caller as the `LlmError` it is.
  */
 export async function generateCharacter(
@@ -152,6 +149,6 @@ export async function generateCharacter(
   );
   const generated = parseGeneratedCharacter(value, options.role, deps.clock);
   return 'character' in generated
-    ? { character: withLinksResolved(generated.character, crew) }
+    ? { character: resolveRelations(generated.character, undefined, crew) }
     : generated;
 }
