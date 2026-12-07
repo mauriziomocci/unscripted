@@ -366,3 +366,16 @@ Le aggiunte al contratto API previste dal WI-2 in poi (sezione 2.9 della spec). 
 - **Come lo registro:** autorizzazione al lavoro senza presidio dopo l'orario d'ufficio, per il port v1 (WI-1), da subito fino alle 22:00 come ora di fine. Il profilo di autonomia D-26-7 resta valido; questa è la finestra con ora di fine che il lavoro notturno richiede.
 - **Regole che valgono dopo le 21:00:** nessuna traccia aziendale (non ce ne sono: il repository è personale, i push verso `github.com/mauriziomocci/` sono permessi); nessun merge in rami condivisi o protetti; niente di irreversibile; alle 21:45 gli sviluppatori si fermano a un punto pulito, alle 22:00 tutto è committato, con i test dell'area toccata verdi, e il diario è chiuso.
 - **Stato:** registrata; vale per oggi.
+
+## 2026-12-07
+
+### D-07-0: il riferimento è cambiato di nuovo; emendamento 3 stretto
+
+- **Parole del proprietario (in chat, 12:30):** «riprendi il lavoro in modalità autonoma, ci sono state modifiche nell'artefatto, le vedi?». Vale il profilo D-26-7; finestra di oggi fino alle 21:00.
+- **Fatti verificati alle 12:35:** la cartella `unscripted-reference/2026-11-17/` è stata aggiornata sul posto il 6 dicembre (15:53); il documento di passaggio nel repository ha circa 30 aggiunte nuove (dal 29 novembre al 6 dicembre); ci sono una quindicina di sorgenti nuovi (`mind.js`, `society.js`, `polis.js`, `comedy.js`, `comedyui.js`, `show.js`, `showui.js`, `replay.js`, `replayui.js`, `combat.js`, `nature.js`, `arrivals.js`, `tools.js`, `backup.js`); la pagina pubblicata più recente nella cartella (`live_pub.html`) pesa 1.878.059 byte, sopra il tetto di 1.700.000 di FR-084; il manifesto del 23 novembre e i sorgenti copiati nel B3 non corrispondono più.
+- **Decisione (Domenico, dopo aver sentito Matteo):** un emendamento 3 stretto, limitato a ciò che il WI-1 tocca: nuovo riferimento e manifesto, build della pagina e tetto di dimensione, tipi di chiamata nuovi da mettere nell'enum prima del congelamento del contratto, modifiche all'archivio e al modello del personaggio, formato del backup se tocca lo `Store`. Le funzioni di gioco nuove (mente, natura, società, reality show, replay, commedia, aspetto dei personaggi, effetti visivi) si elencano come ingresso dei WI successivi, senza progettarle ora.
+- **Perché:** il budget settimanale (59% al 7 dicembre, reset l'11 alle 06:00) concede circa 6,5 punti al giorno; un emendamento completo sulle 30 aggiunte costerebbe più di una giornata, e l'artifact cambia ancora a ritmo di decine di versioni al giorno. Il WI-1 non contiene gioco: progettare ora le funzioni nuove vorrebbe dire rifarle al prossimo cambiamento.
+- **Posizioni:** Matteo chiede che l'enum dei tipi sia completo prima del congelamento e che nessun requisito del WI-1 resti falso; Domenico che il resto aspetti il suo WI.
+- **I cinque costi:** token: circa 5 punti; tempo: la giornata; qualità: il WI-1 resta coerente con l'artifact vero; modo di lavorare: lo stesso schema degli emendamenti 1 e 2; giocatore: nessuna funzione persa, solo rinviata al suo WI.
+- **Da proporre al proprietario:** un modo per non rincorrere un bersaglio mobile, per esempio fissare un'istantanea dell'artifact per ogni WI.
+- **Stato:** provvisoria, in attesa di conferma.
