@@ -184,7 +184,7 @@ description: "Task list for WI-1 Foundation"
 - [x] **Step 110f**: T110f Prove the extended guard: add a ninth `ask(` site to a scratch copy of `features.js`, the guard fails on the count, revert; remove `'giudice'` from `packages/core/src/llm/kinds.ts`, the guard fails naming `comedy.js:186` and `comedy.js:216`, revert; no commit. Covers: FR-011. (AM3-07)
 - [x] **Step 110g**: T110g [P] Re-run `apps/artifact/test/rng-crosscheck.test.ts` unchanged against the re-vendored tree (`island/sim.js` is identical: its md5 is in the new manifest); expect: green; if it fails, stop and go to the coordinator. No commit. Covers: FR-012. (AM3-07)
 - [x] **Step 110h**: T110h Re-base the committed stale citations of AM3-04 to the 6 December lines, by grep of the cited code in the reference, re-wording a claim only if the code changed: `packages/core/src/llm/kinds.ts:7,10`, `packages/core/src/llm/backoff.ts:43-45`, `packages/core/test/llm/backoff.test.ts:9`, `packages/core/src/archive/character.ts:60`, `packages/core/src/archive/filters.ts:45`, `packages/core/test/archive/filters.test.ts:65`, `packages/core/test/llm/backoff.test.ts:40` (`talk.js:85`) and `apps/artifact/test/kinds-guard.test.ts:70` (`talk.js:209`, unless T110d already rewrote it); run: a `grep` of every `file:line` into the 14 changed files in `packages`, `apps` and `tools` (comments only) and a check that each cited line holds the cited code; run the touched tests; expect: green; commit: `docs(core): re-base the legacy citations to the 6 December reference`. Covers: FR-104. (AM3-04, AM3-07)
-- [ ] **Step 111**: T111 Block close B3 (see conventions). Covers: FR-104.
+- [x] **Step 111**: T111 Block close B3 (see conventions). Covers: FR-104.
 
 ---
 
