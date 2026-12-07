@@ -335,5 +335,5 @@ export declare class NormaliseError extends Error { readonly code: 'name_require
 export declare class UnsupportedSchemaVersionError extends Error {}
 export declare function migrateCharacter(record: unknown, chain?: readonly ((record: unknown) => unknown)[]): unknown;
 export declare const GameEventSchema: unknown;     // zod, the base GameEvent schema (FR-012)
-/** The shared-queue fallback of P-01a (FR-053): a decorator over any LlmClient; the scheduler paces its waits. */
-export declare function withSharedQueue(inner: LlmClient, scheduler: Scheduler): LlmClient;
+/** The shared-queue fallback of P-01a (FR-053): a decorator over any LlmClient: two calls in flight, one shared cooldown end read from the clock, waits paced by the scheduler. */
+export declare function withSharedQueue(inner: LlmClient, scheduler: Scheduler, clock: Clock): LlmClient;

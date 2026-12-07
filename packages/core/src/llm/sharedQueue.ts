@@ -1,30 +1,76 @@
-import type { Scheduler } from '../time/ports';
+import type { Clock, Scheduler } from '../time/ports';
 import { BACKOFF_SCHEDULES } from './backoff';
-import type { LlmClient, LlmRequest } from './request';
+import { pause } from './pause';
+import type { LlmAbortSignal, LlmClient, LlmRequest, LlmResult } from './request';
 import { callWithRetries } from './retry';
+import { createSlots } from './slots';
 
-/** The retry rules of the shared queue: the Venture's schedule, which the novel will share (`llm.js:39-55`). */
+/** The rules of the shared queue: the Venture's schedule, which the novel will share (`llm.js:7-10, 39-55`). */
 const SHARED_QUEUE_SCHEDULE = BACKOFF_SCHEDULES.venture;
+
+/** Calls in flight at once; a schedule that sets no limit leaves the queue unbounded (`llm.js:7-10`). */
+const MAX_IN_FLIGHT = SHARED_QUEUE_SCHEDULE.maxInFlight ?? Number.POSITIVE_INFINITY;
 
 /** The request resent after Haiku was refused: the same call, on the main model with low latency (P-01a). */
 function withoutHaiku(request: LlmRequest): LlmRequest {
   return { ...request, tier: 'main', lowLatency: true };
 }
 
+/** The door every attempt passes: the shared cooldown first, then a slot. */
+interface Gate {
+  /** Moves the cooldown end to the later of itself and now plus `ms`; never waits itself. */
+  readonly extendCooldown: (ms: number) => Promise<void>;
+  send(inner: LlmClient, request: LlmRequest): Promise<LlmResult>;
+}
+
+function createGate(scheduler: Scheduler, clock: Clock): Gate {
+  const slots = createSlots(MAX_IN_FLIGHT);
+  let coolUntil = 0;
+  const waitForCooldown = async (signal?: LlmAbortSignal): Promise<void> => {
+    while (clock.now() < coolUntil) await pause(scheduler, coolUntil - clock.now(), signal);
+  };
+  return {
+    extendCooldown(ms) {
+      coolUntil = Math.max(coolUntil, clock.now() + ms);
+      return Promise.resolve();
+    },
+    async send(inner, request) {
+      await waitForCooldown(request.signal);
+      const release = await slots.acquire(request.signal);
+      try {
+        return await inner.complete(request);
+      } finally {
+        release();
+      }
+    },
+  };
+}
+
 /**
- * The model fallback of the shared queue (P-01a, shared-queue variant,
- * `llm.js:42-53`) as a decorator over any `LlmClient`: a refusal of Haiku
- * switches it off for the session and resends the same call as `main` with
- * `lowLatency`; any other refusal and every error but a rate limit end the
- * call; a rate limit retries by the one rule of S-08.
+ * The shared queue of P-01a and S-08 (`llm.js:7-10, 22-23, 39-55`) as a
+ * decorator over any `LlmClient`:
+ *
+ * - at most two calls in flight, the rest waiting in line (the slot);
+ * - a rate limit pushes one cooldown end, `coolUntil`, to the later of its
+ *   own wait and the one already set; every call waits for it before taking a
+ *   slot, so a second rate-limited call does not retry sooner than the first;
+ * - a refusal of Haiku switches it off for the session and resends the same
+ *   call as `main` with `lowLatency`; any other refusal and every error but a
+ *   rate limit end the call.
+ *
+ * Every attempt goes back through the cooldown and the slot, and a call given
+ * up on (abort signal) leaves the line or the cooldown at once.
  *
  * The legacy decides a refusal's cause by asking again which model it would
  * send now (`llm.js:48`), so two concurrent refusals of Haiku threw the second
  * one. Here the cause is the model the failed call actually used, and a
- * second refusal of Haiku resends too (AM2-05).
+ * second refusal of Haiku resends too (AM2-05). The clock reads the cooldown
+ * end; the scheduler paces the waits.
  */
-export function withSharedQueue(inner: LlmClient, scheduler: Scheduler): LlmClient {
+export function withSharedQueue(inner: LlmClient, scheduler: Scheduler, clock: Clock): LlmClient {
+  const gate = createGate(scheduler, clock);
   let haikuAvailable = true;
+
   return {
     complete(request) {
       let sentToHaiku = false;
@@ -33,13 +79,14 @@ export function withSharedQueue(inner: LlmClient, scheduler: Scheduler): LlmClie
           sentToHaiku = request.tier === 'light' && haikuAvailable;
           const sent =
             request.tier === 'light' && !haikuAvailable ? withoutHaiku(request) : request;
-          return inner.complete({ ...sent, attempt });
+          return gate.send(inner, { ...sent, attempt });
         },
         {
           schedule: SHARED_QUEUE_SCHEDULE,
           scheduler,
           ...(request.signal ? { signal: request.signal } : {}),
           startAttempt: request.attempt ?? 0,
+          wait: gate.extendCooldown,
           recoversAtOnce: (error) => {
             const refusedHaiku = error.code === 'model_refused' && sentToHaiku;
             if (refusedHaiku) haikuAvailable = false;
