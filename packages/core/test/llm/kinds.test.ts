@@ -26,6 +26,13 @@ const EXPECTED_KINDS = [
   'gruppo',
   'romanzo',
   'god mode',
+  // island kinds added by the 6 December reference
+  'oggetti da disegnare',
+  'animale',
+  'aspetto',
+  'confessionale',
+  'talento',
+  'giudice',
   // talk show
   'talk-host',
   'talk-guest',
@@ -77,9 +84,9 @@ const EXPECTED_KINDS = [
 // jscpd:ignore-end
 
 describe('LLM_CALL_KINDS', () => {
-  it('lists the 59 kinds of FR-011 in order', () => {
+  it('lists the 65 kinds of FR-011 in order', () => {
     expect(LLM_CALL_KINDS).toEqual(EXPECTED_KINDS);
-    expect(LLM_CALL_KINDS).toHaveLength(59);
+    expect(LLM_CALL_KINDS).toHaveLength(65);
   });
 
   it('has no duplicate', () => {

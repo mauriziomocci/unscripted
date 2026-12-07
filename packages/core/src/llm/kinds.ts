@@ -30,6 +30,15 @@ export const LLM_CALL_KINDS = [
   'gruppo',
   'romanzo',
   'god mode',
+  // island, added by the 6 December reference: drawn objects (`features.js:321`), animals
+  // (`features.js:361`), looks (`features.js:377`), the confessional (`show.js:106`, `show.js:151`),
+  // the talents (`comedy.js:137`) and the judge (`comedy.js:186`, `comedy.js:216`)
+  'oggetti da disegnare',
+  'animale',
+  'aspetto',
+  'confessionale',
+  'talento',
+  'giudice',
   // talk show
   'talk-host',
   'talk-guest',
