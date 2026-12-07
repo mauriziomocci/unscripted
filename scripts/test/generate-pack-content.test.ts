@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { generatePackContent } from '../generate-pack-content.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
+/** The pack the core package ships, generated once and committed (FR-024). */
+const COMMITTED = join(ROOT, 'packages', 'core', 'src', 'content', 'archpack.json');
 /** The vendored legacy source the present pack is generated from (FR-024). */
 const ARCHPACK = join(ROOT, 'apps', 'artifact', 'legacy', 'island', 'live', 'archpack.js');
 
@@ -24,5 +26,9 @@ describe('generatePackContent', () => {
 
   it('writes byte-identical files on two runs', () => {
     expect(generateOnce().equals(generateOnce())).toBe(true);
+  });
+
+  it('is the file committed in core, byte for byte', () => {
+    expect(generateOnce().equals(readFileSync(COMMITTED))).toBe(true);
   });
 });
