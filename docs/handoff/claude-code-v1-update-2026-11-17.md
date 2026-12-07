@@ -306,3 +306,245 @@ Real books written with the artifact showed recurring defects: scenes repeated a
 - Cost for 25 pages with second draft: about 78 calls (was about 60).
 
 For Unscripted: `qualita.js` maps to a pure module in `packages/core` (novel/quality), the ledger and quality report join the novel data model, the new call kinds are `pignolo`, `rilettura`, `mirata`, `registro`. Real-book regression texts must not be committed (they contain real names): use `tools/bench_books.js` locally and the synthetic bench in tests.
+
+## Addendum 2026-12-05: backup, cloud copy, and "everything asked is drawn and acted out"
+
+Changes made in the reference artifact between 29 November and 5 December (sources in `unscripted-reference/2026-11-17/island/live/`: `backup.js`, `engine.js`, `features.js`, `scene.js`, `ui.js`, `mock.js`; day-by-day reasons in the owner's diary). None of this is in `packages/core` yet.
+
+### Backup and cloud copy (29 November)
+
+- **File backup** (`backup.js`): the archive of characters plus every saved key with prefix `isola-`, `talk-`, `venture-`, `romanzo-` exported as one JSON (`esperimento-sociale/backup-1`), validated on import, restored in one archive transaction, duplicates of the auto-loaded Venture pack removed.
+- **Cloud copy** through the artifact `db` capability, private per person under `data/users/<id>/`: the JSON split into 60 000-character pieces, written one at a time, then an index (`backup-meta`) pointing to the new generation, then the old pieces deleted; an interrupted save leaves the previous copy intact. Used to move data from the page in Claude to the installed desktop app.
+- For Unscripted: the web app already persists in PostgreSQL; the export/import format is still useful as a `Store`-level feature (both forms), and the cloud copy is artifact-only (`docs/alignment.md`).
+
+### Everything the observer asks is drawn and acted out (5 December)
+
+1. **Interpreter rule**: every physical thing a request makes present becomes an object, animal or person with a shape, even when it arrives with an event; talking, deciding beings (aliens, robots) become people.
+2. **Second look** (`materialize`): after every free-text request a light call lists what the request makes present or happen and is still missing, and adds only that (objects, animals, people, visible effects, animal outcomes for animals still alive); deduplicated by name. Saved games re-examine the free-text requests of the last 3 days once per version (`MATERIALIZE_VERSION`, currently 3), without replaying finished effects.
+3. **Size**: `scala` or size words (huge 4, big 1.8, tiny 0.4; range 0.3 to 6) for objects and animals; animals added without a shape get one from a light call.
+4. **Visible effects** (`effetto_visivo`): falling, rising, vortex, burst, glow, cloud, flying; shape of one element, colour, count (max 120), place or whole island, duration; at most 4 at once; small elements drawn at least 0.45 m across; particles built once and moved without allocations. Characters perceive running effects. What falls (not water) settles on the ground while it falls, stays 12 game hours (`resta_ore`), then dries up; nearby characters perceive it.
+5. **Puddles**: 34 puddles grow while it rains (0.6 wetness per hour of full rain) and dry in about 6 hours (faster in the heat).
+6. **Staged scenes**: outcomes come after the scene is seen. `esito_animale` (dead, eaten, hurt, by whom); an attacker first chases the victim for 0.4 game hours, then the outcome lands; the animal director's consequences are staged the same way (`stage`, `stageTick`, timeline in the world state).
+7. **Carcass lifecycle**: a dead animal lies on its side; if eaten, the eater stays on it for 1 hour, then torn remains with bones; after 12 hours (less in the heat) it rots (dark colours, low flies, a stench within 10 m that lowers mood and enters perception); after 60 hours (36 if torn) a skeleton. Human bodies get flies while they rot. Characters can bury carcasses, remains or skeletons (mound with a small cross if they have a knife or wood, otherwise a stone) or throw them into the sea.
+8. **Observer-added objects and animals are known to every character**, even from far away, and listed among usable objects.
+9. **First library models** (`makeArthropod`): spider, black widow, tarantula, scorpion, crab, ants, cockroach, beetle, grasshopper, with jointed legs reaching the ground and an alternating gait; the library model wins over a sketch; classified as `bug` and moving like other animals; a big crab becomes its own animal. Animal lookup by name prefers the exact name, then shared words.
+
+For Unscripted these are core rules (interpreter prompt, materialize, staging, carcass lifecycle, effects data model, size) plus rendering in `apps/web` and `apps/artifact` (effects, settled pieces, puddles, carcass poses, library models). They must land in both forms in the same work item.
+
+### Proposals not yet started
+
+The full list of 48 proposals (story director, confessional, secrets and traitor, camera director, expressive faces, caricature style, appearance and clothing from the character sheet, object library, materials, staged arrivals, growing constructions; Twitch live and Steam later) is in the owner's Claude Doc "Unscripted — proposte per la diretta e per Steam". Each becomes a work item with its own spec.
+
+### Character style, version 1796494396-8ae2 (5 December, evening)
+
+The owner chose to develop in the artifact directly (the trinity had proposed a throwaway copy); the old style stays one click away ("Stile nuovo / Stile di prima" in the menu, remembered per device).
+
+- **Look per character** (`lookOf`): build (thin, round, broad, small, tall, mid: torso and limb width, height, belly), skin among 6 tones, hair colour, hairstyle (short, long, bun, ponytail, curly, bald, mohawk), top (t-shirt, tank, long sleeves, jacket with shirt front), bottom (trousers, shorts, skirt), shoes, and one distinctive mark (hat: cap, straw, beanie, bandana, tinfoil cone; glasses; tie, necklace, scarf, backpack). Derived deterministically from name, sheet text, sex and age (keywords: manager → suit and tie, doctor or teacher → glasses, fisherman → beanie and tank, conspiracy theorist → tinfoil cone, children → cap and shorts, elderly → straw hat and glasses). For Unscripted: an optional `look` field in the character sheet that wins over the derivation; the derivation table is core data.
+- **Toon style**: toon material with a 3-step gradient, inverted-hull outline (back-facing black copy at 1.08 scale) on every body part; head 1.4 times bigger.
+- **Expressive faces**: a 128 px canvas on the front of the head, redrawn only when the expression changes; expressions neutral, happy, laugh, angry, scared, sad, embarrassed (blush), disgust (tongue), talk (two mouth frames), sleep, dead (X eyes); blinking every 2.5 to 6 s. Chosen each frame from state: dead, asleep, fists or attack, running or low health, laugh, crying, embarrassed words, a rotting carcass within 8 m, speaking, mood above 68 or below 30.
+- **Death line**: the character panel shows when and why someone died ("morto il giorno 3 alle 14:20 · disidratazione (senza acqua)").
+- Measured: no frame-rate difference between old and new style in the headless test page. To verify on real hardware with 8 or more characters.
+- For Unscripted: look data and the emotion rule go in core (the emotion is a pure function of state); faces, outlines and materials are rendering in both forms.
+
+### Survival overrides and drinkable added sources, version 1796494919-7634 (5 December)
+
+Report: every character died of dehydration although perennial water sources existed.
+
+- Causes: thirst produced a single interruption and left the choice to the model; the instinct to drink ran only when a new decision was due, so a person sitting in the fire circle, busy in a long action or asleep could die of thirst; a water source the observer added by free text became a drawn object (rule of 5 December) that the `bevi` action did not recognise.
+- **Survival overrides** (every game step): below hydration 18 the body decides: the person leaves the circle, drops the current action and goes to the nearest known water, again every 1.5 game hours until they have drunk; below 12 thirst wakes a sleeper. Below satiety 8, with known food, the same for eating (every 2 hours). Constants `THIRST_FORCE`, `THIRST_WAKE`, `HUNGER_FORCE`.
+- **Added objects become supplies by their words** (`supplyFromWords`): water (fountain, spring, well, cistern, stream, pond, lake, waterfall, oasis; not salty, empty, dry, poisoned) and food (pantry, provisions, stores, orchard, banquet); perennial when the words say so (perennial, endless, magic, never dries), otherwise 40 drinks or 15 meals; known to everyone present. Saved games convert their added objects on load.
+- For Unscripted: both are core rules (survival needs above the model's choice; supply inference from object words) with tests.
+
+### Described bodies, beard cap, skin fix, anti-repetition, version 1796495724-3bbf (5 December)
+
+- **People drawn as described** (`completeLooks`): every person the observer adds gets a light call that turns the description into a look (skin colour, build, height 0.5 to 2.5, heads 1 to 4, legs 1 to 6, arms 0 to 6, eyes 1 to 3, antennae, tail, hair, clothes and colours, hat, glasses, accessory). The `aggiungi_persona` operation also carries `aspetto`. Saved games ask once for people whose name or sheet sounds non-human. The described look wins over the derived one; the derivation fills its gaps; the mesh is rebuilt when `lookV` changes. Example tested: a blue, tall, thin alien with two heads, three eyes, antennae and three legs.
+- Fixes found by the owner's screenshots: the conspiracy-theorist rule matched "alieno" and put a huge foil cone on a real alien; the sun-tan code reset every skin to the default each frame (custom skins never showed); beards grew without limit and covered the chest (now they grow for 12 days, `BEARD_DAYS`); long hair and the foil cone made smaller; the fallback distinctive mark is no longer always a hat; a comment placed mid-line had silently disabled adding the shark.
+- **Anti-repetition**: each person keeps their last 8 lines and 6 thoughts; the decision prompt shows them under "NON RIPETERTI" with the rule to never repeat sentences, jokes, catchphrases, images or ideas, plus the four-word phrases heard at least 3 times on the island lately; a spoken line overlapping 60% or more with a recent one is not said (the person "was about to repeat themselves and kept quiet").
+- For Unscripted: look generation and anti-repetition are core (prompt text, overlap rule, constants `SAID_KEEP`, `THOUGHT_KEEP`, `REPEAT_OVERLAP`); multi-head and multi-limb bodies are rendering.
+
+## Addendum 2026-12-05 — Hunger instinct uses every food source (artifact version 1796496129-086b)
+
+Reported: a character sat at satiety 0 while the island had food.
+
+- Cause: the forced-eating rule (`HUNGER_FORCE`) fired only for observer-added food supplies already known to the character; natural food (fruit trees, forest, garden, coconuts) and carried food were ignored, and hunger never woke a sleeper. `FOOD_RE` recognised only a few words (dispensa, viveri, cibo...), so added items such as bread, pizza, fruit or meat never became food supplies.
+- Fix: `foodStep(agent)` returns the step a starving body takes: eat what it carries, otherwise go to the nearest food that still exists (added supply, garden, banana/papaya trees, forest, coconuts); an unseen source is discovered and marked known. `HUNGER_WAKE = 4` wakes a sleeper, mirroring `THIRST_WAKE`. The satiety-15 reflex in `decide()` uses the same function. `FOOD_RE` widened (common foods, "da mangiare", "commestibile"), `NOT_FOOD_RE` excludes fake, toy, plastic, painted items; existing objects are reclassified on restore.
+- For core: hunger and thirst should share one survival-override module with per-need thresholds and a single "nearest real source" resolver, instead of two hand-written blocks.
+- Verified with the mock LLM (sleeping character at satiety 0 wakes and eats; unknown "bread basket" is found and eaten; thirst regression OK); unit tests OK. Not yet verified in a real game.
+
+## Addendum 2026-12-05 — Fate cards, departures, observer orders, readability (artifact version 1796497363-7123)
+
+- Fate cards: deck grown from 12 to 52. New cards carry a god-mode text instead of fixed ops, so the interpreter draws and stages them. A card shown stays out for `CARD_REST_DAYS = 6`; at most one classic card per morning; the deal history lives in `world.cardsSeen`.
+- New interpreter op `partenza` {chi, mezzo, verso: cielo|mare}: the person walks to the vehicle, boards it (`board`, distance `BOARD_DIST = 2.5`, fallback after `BOARD_MAX_HOURS = 2`), the vehicle leaves over `LEAVE_HOURS = 0.6` (rendered as accelerating lift-off or sailing off) and is removed (`vehicleGone`). Effects naming an existing object, or sized from `FX_SINGLE_SIZE = 2.5`, are forced to one element (the multiplied-saucer bug).
+- Bug: `interrupt()` and `applyDecision()` dropped observer orders (`forced` plan steps), including through the order's own announcement. Forced steps now survive interruptions and go first after a decision.
+- Rendering: objects whose words say they fly or float hover at `HOVER_HEIGHT = 1.2` m; reaching pose no longer shows the axe; tired mood emoji is 🥱; shirt colour is swapped when too close to the skin (`SKIN_CONTRAST = 150`).
+- For core: departures and boarding belong to the staged-scene timeline (same mechanism as animal attacks); forced orders should be a first-class plan-step priority, not a flag checked in several places.
+
+## Addendum 2026-12-05 — Mind module: open problems, mental map, temperament (artifact version 1796497808-1baa)
+
+New engine module `mind.js` (inside the engine closure, after `features.js`), wired into `buildPrompt` (`mindBlock`), `applyDecision` (`mindApply`), action results in `stepAgent` and `direct` (`mindTry`) and `speak` (`shareKnowledge`).
+- Open problems per agent (`a.problems`, max 5): need-based ones from stats with hysteresis (`NEEDS`: thirst, hunger, cold, heat, exhaustion, pain, dirt, boredom, anxiety, sadness) plus self-named ones from the new decision field `problema`; `risolti` closes them. Each finished action is logged as an attempt with its result and a failure flag (regex on the result text); after `MIND_RETHINK_AFTER = 2` failures the prompt asks for a genuinely different, invented solution. Named problems untouched for `MIND_STALE_HOURS = 48` expire.
+- Mental map (`a.map`): per place, the facts seen there (`placeFacts`: water, fruit, fish, shellfish, wood, eggs, garden, objects and animals whose nearest place it is) with a timestamp and source; memories older than 24 game hours are flagged as possibly outdated; unseen zones are counted. Talking to a nearby person passes up to 2 newer place memories (second-hand, attributed).
+- Temperament (`a.traits`): courage, trust, generosity, impulsivity, sociability, optimism (0-100) from sheet keywords plus a stable name hash; `reactionText` turns traits plus the current state into concrete tendencies (share vs hoard, suspicion/paranoia vs seeking company, hunting vs fearing animals, act vs postpone, giving up vs coping, need for solitude, fleeing danger).
+- Action doc: confronting people (accuse, fight, threaten, apologise, make peace, pact, spy), hiding supplies and hunting with an own plan go through `altro` / `interagisci_animale`.
+- For core: this is the seed of an agent "cognition" layer (problems, beliefs about the world with provenance, traits); in Unscripted it should be its own module in `packages/core` with tests on the attempt/failure bookkeeping and belief propagation, shared by island and other environments.
+
+## Addendum 2026-12-05 — Sentence-level repeat filter, no phones on the island (artifact version 1796498042-1c30)
+
+- Bug: repeats were checked on whole lines and `saidLog` kept only 200 characters, so a repeated tail in long lines (a helpline number appended to every line) was never caught.
+- Fix: `a.saidSentences` (last `SAID_SENTENCES_KEEP = 40` sentences); `dropSaidSentences` removes from a new line the sentences the speaker already said and any phone number (`PHONE_RE`) anyone on the island already said; an emptied line is not spoken.
+- World rule in the decision prompt: no phones, network or rescue services on the island; helping someone who is struggling means talking, listening, staying close, keeping watch. The model was appending real helplines to in-character dialogue about despair.
+- For core: repetition control belongs to a shared dialogue post-processor in `packages/core` (sentence level, per speaker and per scene), with the world's affordances (what exists: phones, radio) stated in the environment definition.
+- Follow-up (artifact version 1796498155-8766): number-equality filtering missed truncated numbers and "il 112". `PHONE_TALK_RE` now drops any spoken sentence about phoning (emergency numbers after a calling verb or article, helplines, "componi", "numero è", telefono, cellulare, phone-shaped digit groups); unrelated numbers in other sentences survive.
+
+## Addendum 2026-12-05 — Nature module: body limits, remedies, place hazards, animal instincts, non-human diets (artifact version 1796498998-3e90)
+
+- Departure fallback: when the boarder misses the deadline the order is re-issued once (`e.retried`) before boarding anyway. Hovering only for vehicles whose drawing has no part touching the ground (`standsOnGround`, `GROUND_TOUCH = 0.12`).
+- New engine module `nature.js` (after `mind.js`):
+  - wounds get a body part from their text (`PART_RE`); leg severity >= `LIMP_SEV = 6` / `LAME_SEV = 14` multiplies walk time by 1.3 / 1.8 (`walkFactor`, applied in `startNext`); hand severity >= 8 multiplies manual action durations by 1.4 (`workFactor`); `limitsText` adds the felt limits to `bodyText`;
+  - remedies: an `altro`/`usa_oggetto` action whose words match `REMEDY_RE` treats the actor's or a named nearby person's wounds (infection cured 70% with clean/boiled water, 30% otherwise; severity x0.7);
+  - place hazards (`HAZARDS`: wet rocks, cliff in wind, marsh mosquitoes, trees at night, midday sand) strike after actions in the right conditions; the victim learns the hazard (`a.hazards`), shown in the mental map;
+  - animal instincts (`wildHour`, hourly from `featuresHour`) for animals nobody is directing: species profile (`SPECIES`: diet, danger 0-3, shyness, nocturnal), hunger +6/hour, sleep, eat carcasses / fruit / steal camp food, flee people, watch, wander; hungry predators (danger >= 2, hunger > 75) attack the nearest person with a staged consequence;
+  - non-human diets (`dietOf` from "si nutre di ..." in the sheet; `eatDiet`): the hunger instinct and `mangia` use it (wood from the pile or brush, light only by day, anything else always found).
+- For core: body (wounds, parts, limits, remedies), place traits and animal behaviour profiles are environment data plus small pure functions; they map well to `packages/core` with unit tests (walk/work factors, remedy outcomes with injected randomness, instinct selection).
+
+## Addendum 2026-12-06 — Strength balance, fate switch, carrying, caches, predation, survival taboo (artifact version 1796547711-0cd0)
+
+- `combat.js`: attacks are attempts resolved by code. `fighter(text)` builds a profile (mass from a species table scaled by size, natural or held weapon multiplier, training from the sheet, condition from health/energy/limp, number from the text or same-name animals); `strength = mass^0.67 * weapon * skill * cond * n^0.85`; log-normal luck (sigma 0.35). Ratio thresholds 0.35 / 0.8 / 1.6 give repelled / wounds only / real fight / dominates; intent "ferire" caps damage at 35; eating needs the eaters' total mass >= 25% of the prey. Damage persists (`c.hp` on animals). `applyConsequence` routes every consequence with an aggressor through `realFight`; new character action `attacca`. Switch `world.forceFate` ("⚖ Realismo / ⚡ Il destino vince" in the settings menu) bypasses it.
+- `society.js`: object mass (`objectMass`) vs carrying capacity (`carryKg`, 40 kg trained/healthy adult, helpers doing the same `sposta` add up); carried objects follow the carrier and are set down after the walk (`carryCheck`). Caches (`world.caches`): `nascondi` / `recupera`, witnesses (45% within 9 m), chance finds (12%/hour within 2.5 m), owner notified when emptied, the dog occasionally buries light objects. Predation by need (`animalHunts`: hunger >= 70, prey with strength ratio >= 1.3, 0.7 when desperate, packs counted). Starving people fall back to `huntStep` (fresh carcass or beatable prey). `eatFlesh`: meat from carcasses (raw meat may sicken, rotten meat sickens); a human body only below satiety 15 and only by the character's own decision (`tabooText` states the fact and its weight), with lasting mood/relationship effects on the eater and witnesses.
+- Mind: compassion line in `reactionText` when others are in bad shape (generous or trusting characters feel pushed to help).
+- For core: combat resolution and carrying are pure functions over profiles (ideal for unit tests with injected randomness); caches and taboo rules are environment content. The forceFate switch is a game setting shared by web app and artifact.
+
+## Addendum 2026-12-06 — Society module (artifact version 1796548862-a2e5)
+
+New engine module `polis.js` (after `society.js`). Characters act socially through one optional decision object `sociale` (`POLIS_SCHEMA`), applied by `polisApply`; the code keeps state in `world.polis` and derives effects:
+- reputation per viewer (`a.views[name] = {score, tags}`) from witnessed acts (`judge`, `seenBy`, hooks in `polisAfterAction`) and gossip on speech (`gossip`, 20% distortion);
+- ledger of gifts, trades (`scambia` action, acceptance from trust, need and temperament), favours and promises (broken after 48 h hurt reputation, `mantenuta` repairs it);
+- leadership by declared support (> half of the living), rules proposed and voted (majority or 24 h), accusations and trials with majority verdict and the most voted penalty (exile sets `a.exiled`);
+- roles, real work hours over 24 h (visible to all), groups/factions, bonds (couple, friendship, rivalry, protection);
+- grief and anniversaries (`onDeath` from `die`), lost skills, beliefs with followers, traditions with a period, skills learned by doing and taught (`insegna` action);
+- emotional contagion (anxiety and mood pull among people within 10 m), group panic, group climate in the prompt; secrets of the past (invented once by each character), lies discovered with 15%/day, trauma drifting traits.
+- Fix: combat deaths are declared immediately (`die`), since health regenerated before the death check.
+- For core: a `society` subsystem with its own state slice, a decision schema fragment, and pure settlement functions (votes, trials, leadership, promises) — very testable; reputation and gossip should be shared by all environments (island, talk show, starship).
+- Product direction from the owner: everything must serve an entertaining, reality-show-style live stream (Big Brother / celebrity survival show), not a plain sequence of events.
+
+## Addendum 2026-12-06 — Reality show format layer (artifact version 1796549415-b814)
+
+Optional format over the simulation, switched by "📺 Reality" (settings menu, saved in `world.show`). Engine `show.js` (after `polis.js`), rendering `showui.js` (UI bundle):
+- the cast is told it is on a survival reality (cameras, audience vote, last one standing wins): `showText` in the decision prompt;
+- daily challenge at 9:00 (`CHALLENGES`: stat functions over strength, skills, condition, map knowledge; teams when >= 4; prize fish or immunity);
+- fire council every 3 days at 21:00: nominations from `sociale.nomino` (fallback: the least esteemed), two at risk, audience vote next day (`publicVote`, one per page per round), fallback by reputation plus luck; the eliminated leaves via the `partenza` scene on the production boat; last one standing wins;
+- night confessional at 23:00 (up to 3 light model calls), shown as banners and read by the TV narrator;
+- showrunner: drama score from recent strong events; after 8 idle hours (gap 10 h) a twist from `TWISTS` (letter from home with a condition, secret mission envelope, surprise challenge, surprise guest via the interpreter, production raid);
+- original host "la Voce dell'Isola" with code-template lines (no model calls);
+- on-screen: LIVE bar (day, contestants, next appointment, immunity, winner), lower-third banners (live news, confessional, previously-on recap), audience vote card.
+- For core and the stream: the format is a game mode in `packages/core` (schedule, nominations, elimination, twists) with the vote input behind an interface, so a Twitch chat adapter on the server can feed `publicVote`; banners and the HUD are rendering in `apps/web` and the artifact.
+
+## Addendum 2026-12-06 — Falling objects, leftovers, huts, abilities (artifact version 1796549948-e33b)
+
+- Visual effects: movement words meaning "falls" map to rain; rain keeps its count even when it names an existing object; `BOUNCY_RE` effects bounce twice (`BOUNCE_CYCLE`, `BOUNCE_H`) and lie round on the ground; `SOFT_FALL_RE` marks harmless falls.
+- `fxReact` (every step): hard falling things send people outdoors to the nearest cover (`COVER_PLACES` plus huts and tents), wake sleepers, and may hit whoever stays out (`HIT_PER_HOUR`, damage by size) with an interruption so the model decides the reaction. When a settling effect ends, `leftovers` adds a real portable object with what fell, usable by anyone.
+- Huts (`buildHut`, via `costruisci` with "capanno/rifugio" and `per`): wood from the camp (8 + 2 per extra owner, max 20), owners (self, named people, everyone), drawn hut, exclusion remembered, better sleep near an owned hut (`hutNear` in sleep quality), counts as cover.
+- The opened shipwreck crate leaves a reusable "cassa vuota".
+- Abilities (`abilitiesText`): know-how from the sheet (`KNOW_HOW`), learned skills, strength and liftable weight, age, limp; in the decision prompt and in the realistic director's judgment of free actions.
+- Owner feedback: realism is still missing at the level of coordination. Next: multi-day group projects with steps and contributions (raft, dismantling and repairing a vehicle to escape, shared shelter), realistic object affordances (dismantle into materials, shelter, study and repair), and a realism check on each plan before execution.
+
+## Addendum: real-model test and fixes (artifact version 1796550870-ce9c, 2026-12-06)
+- First observation with a real model (Claude Haiku as character mind, reality mode on) in the desktop app's built-in browser. Rate-limit 429 responses from the artifact `sample` capability appear when two games run at once; they are throttling, not plan exhaustion, and the engine backs off.
+- Camera fog (rendering, `ui.js`): the weather block overwrote fog near/far with fixed values (60/160), while the camera, especially the orthographic "classic" view on a large island, sits much farther back, so the whole scene rendered in sky colour. The camera now stores its own fog range (`fogRange`: near, far, back) and weather only scales it (`RAIN_FOG_PULL = 0.6`; fog weather pulls it to 0.75-1.35 of the camera distance). Port: the web app renderer must derive fog from camera distance the same way.
+- Show (`show.js`): the host greets in the first on-air hour, before the first challenge, instead of at 08:00.
+- Polis (`polis.js`): `MAX_OPEN_RULES = 2` and one open proposal per person; extra proposals are dropped and remembered by the proposer.
+- Fun (`fun.js`): noticing a habit is logged as 'act', so it no longer becomes a highlight or TV banner.
+- Engine (`engine.js`): the thirst reflex still acts every time but writes to the chronicle once per character per game day (`thirstNoteDay`).
+- Pending: multi-day group projects (raft, dismantling or repairing the saucer), object affordances (dismantle, study, repair), a realism check on plans, a visible notice when calls are throttled.
+
+## Addendum: switching the character mind during a game (artifact version 1796551279-7c38, 2026-12-06)
+- The settings menu has a "Mente: Sonnet / Haiku" toggle that changes `G.mindModel` during a running game; it takes effect from the next decision. Before this, the mind could only be chosen at setup.
+- The settings menu now rises above the diary drawer when open (`#topBar:has(#menu[open])`), it was hidden behind it.
+- Owner requirement for the React web app: it must not assume Claude models. The character mind must be selectable among any configured provider and model, including local ones (LM Studio, OpenAI-compatible), and switchable mid-game. In core this stays behind `LlmClient` with the `main` / `light` tiers; the model list comes from the provider's model listing on the server, never from hard-coded names. The artifact keeps the two Claude choices because its runtime only offers Claude. Record the difference in `docs/alignment.md` when porting.
+- Prompts must keep working with weaker local models: short, explicit JSON schemas, tolerant parsing, and code-side validation of every field (already the pattern for `sociale`, `azioni` and combat outcomes).
+
+## Addendum: banner styles and omnivore hunting (artifact version 1796551609-0831, 2026-12-06)
+- Rendering (`showui.js`): the reality-show banner has four styles chosen from the settings menu ("Sottopancia"): subtitles (default, bottom centre, positioned above whichever bottom panel is visible so the character card is never covered), top strip (full width under the top bar and LIVE line, two lines max), corner box (top left) and hidden. The choice is a per-viewer preference stored in localStorage behind try/catch. Placement reads panel boxes with getBoundingClientRect, because fixed elements have no offsetParent. Port: a stream-overlay setting in the web app, same four styles.
+- Nature (`nature.js`, `society.js`): buffalo, bull, hippo, bison, rhino and elephant are herbivores (dangerous when provoked). Omnivores hunt only prey at least `OMNIVORE_PREY_RATIO = 4` times weaker and only above `OMNIVORE_HUNT_HUNGER = 92`; carnivores keep the previous rules. Triggered by a real-model game in which a boar killed a goat.
+
+## Addendum: 3D instant replay with sports-style controls (artifact version 1796552203-8820, 2026-12-06)
+- Decision by the three-reviewer panel (architect, adversarial critic, game designer), 2 to 1: instant 3D replay of strong moments in the artifact now; a full scrubbable replay of the whole game is specified for the port, where it is a view over the append-only event log. Record the gap in `docs/alignment.md` when porting.
+- Core (`replay.js`, engine side, pure data): a rolling buffer samples every `REPLAY_STEP_H = 0.04` game hours over `REPLAY_BUFFER_H = 3`: per person `[id, x, z, anim, heading]`, per animal `[id, x, z, dead]`, new speech bubbles `[id, kind, text, to]`. Each highlight (except host lines and confessionals) cuts a clip from `REPLAY_BEFORE_H = 1` before to `REPLAY_AFTER_H = 0.3` after; moments within `REPLAY_MERGE_H = 0.5` share a clip. Clips `{v, id, day, h, at, text, kind, loc, cast:{people, animals}, frames}` are stored in `world.replay` (versioned, `REPLAY_MAX_CLIPS = 12`, about 4 KB each in tests). `replayLast(hours)` cuts an on-demand clip. One pause switch (`replaySetPaused`) stops `stepTime` and holds `applyDecision` in `decide` until the replay ends, so no model answer lands on a frozen island. Buffer reset on new game and restore.
+- Rendering (`replayui.js`): plays clips on its own figures (`personMesh` with `rp_` ids, `makeCustomObject` for animals); live figures, animals, dog and bubbles are only hidden and restored, and the live sync is skipped while a replay is on; the game state is never written. Sports controls: start, back/forward 0.1 game h, previous/next frame, play/pause, 0.25x/0.5x/1x/2x, draggable timeline, back to live. Settings menu "Replay dei momenti": clip list, last minutes, automatic replay toggle (per viewer).
+- Automatic replays (reality mode on): latest clip after 0.3 quiet game hours, never while someone is speaking, at most 15 s, cooldown 1 game hour and 90 real seconds; morning (07:00-08:30) the previous day's two strongest clips. To do: pre-council replays of the nominees, confessional cut against the clip, loop during the public vote; dog and time-of-day lighting are not replayed yet.
+
+## Addendum: same features in the talk show and on the starship (artifact version 1796553678-318c, 2026-12-06)
+- Owner requirement: every cross-cutting feature applies to all environments (island, talk show, starship Venture), adapted to each. Island-only rules (fog, wildlife, combat, huts) stay with the island.
+- Mind switch mid-game: talk show top bar button toggles `TS.s.model` (saved with the episode, next line); Venture top bar `data-act="mind"` toggles `G.mind` and calls `LLM.setMind` (saved with the mission, next call). In the port this is the model selector over all configured providers, including local ones.
+- Talk show replay (`talkfun.js`): the frames are lines. `tsReplay('momenti' | 'tutto')` opens a player over the best moments or the whole episode; controls: start, previous/next line, play/pause, 0.5x/1x/2x (`TS.replaySpeed` scales typing and hold times in `tsShowLine` for replayed lines only), timeline, mode switch, back to live. The live loop pauses during the replay and resumes after; a line arriving meanwhile waits (`while (TS.replaying)` before showing).
+- Venture replay (`ventbridge.js`): the bridge stage already plays `G.log` entry by entry, so the replay moves the stage cursor (`VB.shown`) back and plays to the live position (`VBR.to`). Turn chapters, previous/next entry, next strong moment (`vbInteresting`), 0.5x/1x/2x via `VB.speed`, timeline, back to live. The mission pauses at the end of its turn and resumes; `vbWait` now ends early when the replay generation changes, so controls respond at once. The log is never modified.
+- Banner styles: talk and Venture captions sit inside their stage and do not cover panels; the island style selector is not ported yet.
+
+## Addendum: fixes from the Sonnet test game (artifact version 1796554366-c77f, 2026-12-06)
+- Show (`show.js`): confessional lines go through `dropSaidSentences` (no phone calls, no repeated sentences) and the prompt states there are no phones on the island; a real-model confessional had dictated a phone number.
+- Engine (`engine.js`): the hunger reflex and forced eating write to the chronicle once per character per game day (`hungerNoteDay`, `starveNoteDay`), like thirst.
+- Environment (`env.js`): an item that was dried and gets wet again becomes "(bagnato)" instead of "(asciugato) (bagnato)".
+
+## Addendum: reality mode on by default (artifact version 1796554661-2fcc, 2026-12-06)
+- Owner decision: new games start with the reality show on (`SHOW_DEFAULT_ON = true` in `show.js`, applied in `newGame`; `setup.reality === false` turns it off). Saved games keep their own setting; the settings menu still switches it. Port: default of the reality-mode flag in the island setup.
+
+## Addendum: fallen things stay by material, real run for cover (artifact version 1796555172-3249, 2026-12-06)
+- Engine: `fallStayHours(what)` sets a minimum time on the ground by material (`FALL_STAY`): ice and snow 1 h, petals/leaves/confetti/feathers 6 h, organic matter (dung, fruit, eggs, bread, meat, fish, insects, algae) 24 h, anything hard 72 h (`FALL_STAY_HARD_H`). The interpreter's `resta_ore` can only lengthen it. The leftover object is named "<what> (dal cielo)" to avoid gender and number agreement errors.
+- Nature: the shelter spot counts as cover only when a shelter stands there (`coverAt('riparo') > 0`); area places (palms, brush, forest, bamboo) cover only within `COVER_DIST_AREA = 2`, built shelters, tents, huts and the cave within `COVER_DIST = 6`. The instinct step carries `corri: true`: the action uses the run animation and `RUN_FACTOR = 0.55` of the walking time; instinct steps are no longer logged as observer orders.
+
+## Addendum: arrivals, edibility, hits by kind, bodily needs (artifact version 1796555865-ad22, 2026-12-06)
+- Core module `arrivals.js`:
+  - Living things that rain down (`isCreature`: `CREATURE_RE` or a `SPECIES_MASS` match): survival share by body mass (`FALL_SURVIVAL`: <=0.01 kg 95%, <=0.3 kg 70%, <=6 kg 45%, <=40 kg 12%, heavier 0), species overrides (cats 85%, birds and flying insects 100%), sea creatures die on land. Survivors become animals (`ARRIVAL_ALIVE_MAX = 8`), the dead an object "<what> senza vita (dal cielo)" that becomes food when edible.
+  - Edibility (`EDIBLE`): never (dung), poisonous even cooked (toads, vipers, scorpions, jellyfish, spiders, wasps), risky (mushrooms, berries), risky raw (rats, pigeons, gulls), edible with a raw risk and almost no risk cooked (frogs, snails, insects, snakes, crabs, birds, common animals). People whose job implies it (`EDIBLE_KNOW_RE`) know at once (`knownBy`); the others learn by trying or by seeing someone try (`learnFood`). `riskyMeal` in `useSupply` applies the raw/cooked chance (fire within 8 units cooks), and finds rot after `FALL_STAY_FOOD_H = 24`.
+  - Hits by kind (`hitBy`): hard things 10-30 damage with a chance of a head injury, bouncy things little, snakes may bite (vipers poison), cats scratch, rats bite with infection risk, stinging creatures sting, other animals by mass, dung soils (hygiene, mood), soft things nothing. Chronicle in the third person, gendered.
+  - Bodily needs: `vescica` and `intestino` stats fill with time and with intake (`BLADDER_RATE = 6`/h + 40% of hydration gained, `BOWEL_RATE = 2`/h + 15% of satiety gained); over 85/90 the person performs the new action `bisogni` at the nearest suitable spot (bush, forest, palms, rocks, shore, or a latrine object); asleep or under an order they hold until 115, then an accident. Near the fire, spring or shelter it leaves an "escrementi" object, witnesses remember and think worse of them (`judge`, -4, "sporca il campo"). Prompt: `needsText` when pressing.
+- Interpreter: one visual effect per distinct thing ("cacca e rane" are two effects).
+
+## Addendum: tools in use (artifact version 1796556322-8d11, 2026-12-06)
+- Core module `tools.js`: `toolFor(a, action, step)` picks the object the action needs from the inventory or within reach (`TOOL_FOR`), stored in `a.cur.tool` and counted in `usedObjs`; `helpText(a)` lists, for each pressing problem (`HELP_FOR`), the things at hand that could help. Exposed for tests as `ENG._tools`.
+- Rendering: a small "🔧 <tool>" tag next to the hand while the action is performed (hidden while walking and during replays).
+
+## Addendum: vote card hides after voting (artifact version 1796556481-b3f6, 2026-12-06)
+- Rendering (`showui.js`): after a vote the card shows a thank-you for `VOTE_THANKS_MS = 4000` and then hides until the next round; a viewer who already voted does not see it again; a close button hides it for the round without voting. Per-viewer state in localStorage with an in-memory fallback.
+
+## Idea for the web app: Twitch chat voting (owner request, 2026-12-06)
+- In the artifact the "public" is the owner, who votes by hand following the stream chat. In the React web app, connect the Twitch chat (server side, via the Twitch chat interface with an app token kept on the server) and count commands such as `!salva <name>` during the public vote window; one vote per chat user per round, counted names validated against the two at risk, live bars on the overlay. The same channel could later feed other audience actions (twists, polls). The artifact cannot do this: it has no access to Twitch. Record the gap in `docs/alignment.md` when porting.
+
+## Addendum: vote options, pets taboo, dinosaurs (artifact version 1796557439-3325, 2026-12-06)
+- Show: besides saving one of the two at risk, the public can vote `VOTE_BOTH` ("__tutti": nobody leaves, the boat leaves empty) or `VOTE_NONE` ("__nessuno": both leave on the production boat, one `partenza` op each). The most voted choice wins; ties resolve in the order a, b, both, none; the host reads the full tally. Elimination records carry all four counts.
+- Arrivals: dogs, cats, horses and donkeys are edible when cooked but taboo (`taboo` on the find): never eaten by instinct (empty `knownBy`), the eater loses mood and witnesses judge (-6).
+- Nature/combat: dinosaur species and masses (sauropods 25 t, T. rex 7 t, triceratops-like 5 t, allosaur 2 t, raptor 15 kg, generic 4 t); herbivores are dangerous only when frightened. Herbivores of `BIG_GRAZER_KG = 1000` or more graze each hour (`GRAZE_BRUSH = 0.05`, `GRAZE_FRUIT = 0.04` per tonne, capped at 10 t), noticed once a day in the chronicle and by people nearby.
+
+## Addendum: finale and rush councils (artifact version 1796557815-ee26, 2026-12-06)
+
+- `SHOW_FINALISTS = 3`, `FINAL_OPEN_H = 9`. `showLastDay()` detects the last game day; `rushMode()` is true when the remaining days are too few for one council every other day, and then the council (nomination + public vote) runs every evening; it is announced once.
+- The last council happens two days before the end; on the last day at 09:00 `openFinal()` turns the remaining contestants into finalists and asks each one for an appeal through a confessional prompt.
+- The public vote card switches to finale mode ("Who wins?"); `resolveFinal()` at 21:00 ranks finalists by public votes, then reputation, and stores `show.winner` and `show.ranking`. The host line names only finalists with votes.
+- Port notes: finale state lives in `world.show`; the web app should reuse the same core functions and expose the vote through the same `publicVote` entry point (Twitch chat voting is a later web-only adapter).
+
+## Addendum: glowing sea (artifact version 1796558004-4481, 2026-12-06)
+
+- Bug: the "Glowing sea" fate card went through the free-text god-mode interpreter, which produced at most a narrated event or an immediate daytime effect, so nothing glowed at night.
+- New world op `mare_luminoso` (`nights`, 1-7), also listed in the interpreter prompt. `seaGlowStart` stores `world.seaGlow = {from, to, told}`: from tonight at `SEA_GLOW_FROM_H = 19.5` (or now if already dark) to dawn at `SEA_GLOW_TO_H = 5.5`. `seaGlowOn()` is true inside the window and in the dark; `seaGlowTick()` (called each step) announces it once in the chronicle and to awake characters.
+- Rendering: emissive cyan pulse on the sea material and additive shore sparkle points (`glowSparks`), driven by `seaGlowOn()` and the daylight factor; nothing is visible by day.
+- Port notes: keep the time window in core state; the web renderer reads it. Prefer deterministic ops for fate cards with a visual effect instead of free-text interpretation.
+
+## Addendum: Italian agreement in arrival chronicle lines (artifact version 1796565449-4e7b, 2026-12-06)
+
+- `arrivals.js` now agrees past participles with the plural noun (`femPlural`: plurals ending in -e are feminine, so "rane morte", "gatti morti"), adds the article to places (`nearPlace`: "alla sorgente", "al fuoco") and contracts names that start with an article (`ofName`: "del naufrago"); the last witness is joined with "e".
+- Port note: these belong in the i18n layer of `packages/core` (Italian grammar helpers), not inline in game rules.
+
+## Addendum: comedy and production games (artifact version 1796568664-ec0a, 2026-12-06)
+
+- New engine module `comedy.js` (island), state in `world.comedy`:
+  - slapstick gaffes after finished actions (`GAFFE_CHANCE = 0.06`, x2 when energy < 30, x1.5 for show-off personas, `GAFFE_DAY_MAX = 4`), witnesses laugh and remember;
+  - animal pranks (`PRANK_CHANCE = 0.14` per hour, `PRANK_GAP_H = 6`, daytime) by species present: gull, crab, dog, goat, monkey;
+  - mishearing: listeners at 8-16 units may get a distorted line (one or two content words swapped for comic words, function words skipped), max 3 per day;
+  - new character action `scherzo` {a, come}: can be caught; touchy targets lower their opinion of the prankster;
+  - night: snoring disturbs nearby sleepers, sleep-talk can leak a fragment of the character's secret;
+  - talent night (reality on, every 2 days at 22:00, max 3 performers, one light call each, jury = other contestants by esteem plus noise);
+  - production tools exported as `ENG.prod`: `startChallenge` (prize + penalty, judged at the deadline by a light call over the chronicle, random fallback), `penalty` (dance, cook for all, no blanket, sincerity round), `anonNote`, `quickPoll`, `prodPackage` (through the god-mode interpreter), `reward` (star or lemon, once per person per day), `placeBet` + `judgeBets` (+10 points).
+- `comedyui.js`: the 🎭 production panel (render and input only).
+- Talk show (`talkfun.js`): studio gags (`TS_GAG_CHANCE = 0.05` after a line, max 3 per episode, or on demand), star and lemon on approval, package, penalties through the guest whisper.
+- Venture (`venture.js`): `director.gag` (also spontaneous, `SHIP_GAG_CHANCE = 0.08` per turn, max 3, drawn with the seeded world stream so missions stay reproducible), `director.pack`, `director.praise`, `director.penalty`; buttons in the director panel and the officer card.
+- User manual (Italian) as a Claude Doc: https://claude.ai/artifact/W2vUV751zeHoyfUKYENAVp. Port note: the web app needs the same manual in `docs/` (English and Italian).
