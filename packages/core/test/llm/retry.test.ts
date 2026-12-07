@@ -3,11 +3,10 @@ import { LlmError } from '../../src/llm/errors';
 import { BACKOFF_SCHEDULES } from '../../src/llm/backoff';
 import { callWithRetries } from '../../src/llm/retry';
 import { instantScheduler } from '../support/instantScheduler';
+import { rateLimited } from '../support/scriptedClient';
 import { fakeClock, manualScheduler } from '../support/manualTime';
 
 const SCHEDULE = BACKOFF_SCHEDULES.archiveGenerate;
-const rateLimited = (retryAfterMs?: number) =>
-  new LlmError('rate_limited', 'slow', retryAfterMs === undefined ? {} : { retryAfterMs });
 
 /** A call that fails with the given errors in order, then answers «fatto». */
 function failing(errors: readonly Error[]) {

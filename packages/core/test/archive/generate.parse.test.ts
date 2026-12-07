@@ -7,8 +7,8 @@ import {
   parseGeneratedCharacter,
 } from '../../src/archive/generate';
 import { LlmError } from '../../src/llm/errors';
-import type { LlmClient, LlmRequest, LlmResult } from '../../src/llm/request';
 import { instantScheduler } from '../support/instantScheduler';
+import { rateLimited, scriptedClient } from '../support/scriptedClient';
 
 const CLOCK = { now: () => Date.parse('2026-11-27T09:30:00.000Z'), perfNow: () => 0 };
 const OPTIONS: GeneratorOptions = {
@@ -82,22 +82,6 @@ describe('parseGeneratedCharacter (archfuturo.js:119-124)', () => {
   });
 });
 
-/** An LlmClient that answers from a script and remembers what it was asked. */
-function scriptedClient(script: readonly (LlmResult | LlmError)[]) {
-  const requests: LlmRequest[] = [];
-  const client: LlmClient = {
-    complete(request) {
-      requests.push(request);
-      const next = script[requests.length - 1];
-      if (next === undefined) throw new Error('the client was asked more than scripted');
-      return next instanceof LlmError ? Promise.reject(next) : Promise.resolve(next);
-    },
-  };
-  return { client, requests };
-}
-
-const rateLimited = () => new LlmError('rate_limited', 'too many calls');
-
 function deps(): { deps: GeneratorDeps; waits: number[] } {
   const { scheduler, waits } = instantScheduler();
   return { deps: { clock: CLOCK, scheduler }, waits };
@@ -155,7 +139,7 @@ describe('generateCharacter retries (archfuturo.js:109-116)', () => {
   });
 
   it('waits the time the server reported before the retry', async () => {
-    const limited = new LlmError('rate_limited', 'slow down', { retryAfterMs: 1234 });
+    const limited = rateLimited(1234);
     const { client } = scriptedClient([limited, { value: { scheda: sheet() } }]);
     const { deps: generatorDeps, waits } = deps();
     await generateCharacter(client, OPTIONS, [], generatorDeps);

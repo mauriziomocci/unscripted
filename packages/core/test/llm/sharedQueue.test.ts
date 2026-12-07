@@ -3,29 +3,11 @@ import { LlmError } from '../../src/llm/errors';
 import type { LlmClient, LlmRequest, LlmResult } from '../../src/llm/request';
 import { withSharedQueue } from '../../src/llm/sharedQueue';
 import { instantScheduler } from '../support/instantScheduler';
+import { type Answer, rateLimited, scriptedClient } from '../support/scriptedClient';
 import { fakeClock, manualScheduler } from '../support/manualTime';
 
 const OK: LlmResult = { value: { ok: true } };
 const refused = () => new LlmError('model_refused', 'model not allowed');
-const rateLimited = (retryAfterMs?: number) =>
-  new LlmError('rate_limited', 'slow down', retryAfterMs === undefined ? {} : { retryAfterMs });
-
-type Answer = LlmResult | LlmError;
-
-/** A client that answers from a script in order and remembers each request. */
-function scriptedClient(script: readonly Answer[]) {
-  const requests: LlmRequest[] = [];
-  const client: LlmClient = {
-    complete(request) {
-      requests.push(request);
-      const entry = script[requests.length - 1];
-      if (entry === undefined) throw new Error('asked more often than scripted');
-      return entry instanceof LlmError ? Promise.reject(entry) : Promise.resolve(entry);
-    },
-  };
-  return { client, requests };
-}
-
 /** The queue over a clock that each instant wait moves forward, with the waits it was asked for. */
 function instantQueue(client: LlmClient) {
   const clock = fakeClock();
