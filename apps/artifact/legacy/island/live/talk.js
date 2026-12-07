@@ -14,8 +14,12 @@ function homeEnsure() {
    <div class="envCard ship"><div class="envArt">🚀</div><h2>La nave stellare Venture</h2><p>Il ponte di comando: un capitano, i suoi ufficiali, una missione che nessuno conosce davvero. Tu sei il Comando e il destino.</p><p class="legend">3–7 ufficiali · circa 5–8 chiamate a Claude per turno · ponte 3D in arrivo</p><p class="hvState" id="hvShip"></p><span class="hvBtns"><button id="hvShipGo" class="primary">🚀 Prepara la missione</button> <button id="hvShipCrew">👥 Scegli l'equipaggio</button> <button id="hvShipRank" title="Le missioni giocate a confronto">🏆 Classifica</button> <button id="hvShipLast" hidden title="Rivedi la missione conclusa: esito, resoconto, romanzo">📖 Ultima missione</button></span></div>
    <div class="envCard novel"><div class="envArt">📖</div><h2>Il romanzo</h2><p>Racconti un'idea e i personaggi; un autore la trasforma in un romanzo che segui capitolo per capitolo, e puoi intervenire.</p><p class="legend">da 10 a 120 pagine, anche in serie (cicli, storie in più volumi, saghe) · circa 4 chiamate a Claude per capitolo</p><p class="hvState" id="hvNovel"></p><span class="hvBtns"><button id="hvNovelGo" class="primary">✍ Nuovo romanzo</button> <button id="hvNovelResume" hidden>▶ Riprendi</button> <button id="hvNovelLast" hidden title="Riapri il romanzo concluso: libro, resoconto, seconda stesura, serie">📖 Ultimo romanzo</button> <button id="hvNovelSeries" hidden title="Le tue serie: continua con il prossimo volume">📚 Serie</button> <button id="hvNovelBooks" hidden>📘 Libri scritti</button></span></div>
    <div class="envCard arch"><div class="envArt">👥</div><h2>Archivio personaggi</h2><p>Crea, modifica, carica da file, disattiva o elimina i personaggi. Chi nasce in un ambiente finisce qui.</p><p class="hvState" id="hvArch"></p><button id="hvArchGo">Apri l'archivio</button></div>
-  </div></div>`;
+  </div><p class="hvBackup"><button id="hvBackupSave" title="Scarica un file con tutti i personaggi, le partite, i libri e le serie">💾 Copia di sicurezza</button> <button id="hvBackupLoad" title="Carica una copia di sicurezza: per portare tutto nell'app installata o su un altro computer">📂 Ripristina da file</button> <button id="hvCloudSave" title="Salva tutto nel tuo spazio privato di Claude">☁ Salva nel cloud</button> <button id="hvCloudLoad" title="Riprendi la copia salvata nel cloud: nell'app installata o su un altro computer">☁ Recupera dal cloud</button> <span class="legend">per portare personaggi e partite nell'app installata o su un altro computer</span></p></div>`;
   document.body.appendChild(v);
+  $('hvBackupSave').onclick = () => backupDownload();
+  $('hvBackupLoad').onclick = () => backupPick();
+  $('hvCloudSave').onclick = () => backupCloudSave();
+  $('hvCloudLoad').onclick = () => backupCloudLoad();
   $('hvIsleGo').onclick = () => { homeHide(); };
   $('hvTalkGo').onclick = () => { homeHide(); tsOpenSetup(); };
   $('hvArchGo').onclick = () => { archOpen(); };
@@ -220,7 +224,7 @@ async function tsTurn() {
   }
   (Array.isArray(out.opinioni) ? out.opinioni : []).slice(0, 3).forEach((o) => { const t = tsGet(String(o && o.su || '')); const v = Math.max(-3, Math.min(3, Math.round(+o.voto))); if (!t || t === who || isNaN(v)) return; s.rel = s.rel || {}; const k = who.name + '>' + t.name; const prev = s.rel[k]; s.rel[k] = { a: who.name, b: t.name, v, why: String(o.perche || '').slice(0, 160), t: s.lines.length }; if (!prev || prev.v !== v) line.op = (line.op || []).concat([`${t.name} ${prev ? (v > prev.v ? '↑' : '↓') : ''}${v > 0 ? '+' : ''}${v}`]); });
   if ((out.interrompe === true || out.interrompe === 'true') && last && last.who !== who.name) line.interrupt = last.who;
-  s.lines.push(line); tsReact(line, who);
+  s.lines.push(line); tsReact(line, who); tsGag(false);
   if (!isHost && (out.se_ne_va === true || out.se_ne_va === 'true')) { who.left = true; s.lines.push({ sys: true, text: `🚪 ${who.name} si alza e lascia lo studio.`, seg: s.seg }); }
   if (isHost && out.fine_segmento) { s.seg++; s.lines.push({ sys: true, text: s.topics[s.seg] ? `▶ Nuovo tema: «${s.topics[s.seg].t}»` : '▶ Scaletta finita: chiusura', seg: s.seg }); }
   if (isHost && out.pubblicita) tsBreak('cmd');
@@ -259,11 +263,13 @@ async function tsLoop() {
       if (TS.s.pendingGuest) tsGuestEnters();
       let line;
       if (TS.s.pendingDir) { const d = TS.s.pendingDir; TS.s.pendingDir = null; const dl = { who: d.who || 'La regia', label: d.label || '📢 LA REGIA', sub: d.sub || 'voce fuori campo', to: d.to, text: d.text, tono: d.tono || '', director: true, seg: TS.s.seg, t: TS.s.lines.length }; TS.s.lines.push(dl); tsSave();
+        while (TS.replaying) await new Promise((r) => setTimeout(r, 250)); /* a line that arrives during a replay waits for it to end */
         await TS.display; TS.display = tsShowLine(dl); if (TS.s.listen !== false) TS.listenP = tsListen(dl); await new Promise((r) => setTimeout(r, 400)); }
       if (TS.listenP) { await Promise.race([TS.listenP, new Promise((r) => setTimeout(r, 15000))]); TS.listenP = null; }
       try { line = await tsTurn(); } catch (e) { TS.running = false; toastMsg('⚠ ' + (e && e.message ? e.message : 'Claude non risponde') + ' · Puntata in pausa: riprendi con ▶.'); break; }
       if (line.interrupt && TS.cutCurrent) { const wait = Math.max(0, (TS.curStart || 0) + (TS.curMin || 1500) - performance.now()); await new Promise((r) => setTimeout(r, wait)); if (TS.cutCurrent) TS.cutCurrent(); }
       if (TS.s.listen !== false) TS.listenP = tsListen(line);
+      while (TS.replaying) await new Promise((r) => setTimeout(r, 250));
       await TS.display; TS.display = tsShowLine(line); // the next line is requested while this one is still being "spoken"
       await new Promise((r) => setTimeout(r, 400));
     }
@@ -340,7 +346,7 @@ function tsEnsureViews() {
   document.body.appendChild(st);
   const pl = document.createElement('div'); pl.id = 'tsPlay'; pl.hidden = true;
   pl.innerHTML = `<div id="tsTop"><span class="onair">● ON AIR</span> <b id="tsTitleBar"></b> <span id="tsSeg" class="legend"></span><span style="flex:1"></span><span class="tsMeter" title="Applausometro"><span>👏</span><span class="vu" id="tsVu"></span></span>
-   <button id="tsVoiceBtn" title="Voci: ogni personaggio parla ad alta voce con la sua voce (i fumetti restano)">🔇 Voci</button><button id="tsPlayBtn">⏸ Pausa</button><button id="tsRepBtn2" title="Resoconto in diretta: indicatori di ospiti e conduttore, relazioni">📊</button><button id="tsEndBtn" title="Fine puntata: vincitore, pagella, copione, racconto" hidden>🏁 Risultati</button><button id="tsDl" title="Scarica la trascrizione (.md)">⇩ Trascrizione</button><button id="tsExit" title="Torna agli ambienti (la puntata resta salvata)">⌂</button></div>
+   <button id="tsReplayLive" title="Rivedi i momenti migliori o tutta la puntata, con avanti, indietro e rallentatore: la diretta aspetta">⏪ Replay</button><button id="tsMindBtn" title="Il modello che pensa per conduttore e ospiti: si può cambiare a puntata iniziata, vale dalla prossima battuta">🧠 Sonnet</button><button id="tsVoiceBtn" title="Voci: ogni personaggio parla ad alta voce con la sua voce (i fumetti restano)">🔇 Voci</button><button id="tsPlayBtn">⏸ Pausa</button><button id="tsRepBtn2" title="Resoconto in diretta: indicatori di ospiti e conduttore, relazioni">📊</button><button id="tsEndBtn" title="Fine puntata: vincitore, pagella, copione, racconto" hidden>🏁 Risultati</button><button id="tsDl" title="Scarica la trascrizione (.md)">⇩ Trascrizione</button><button id="tsExit" title="Torna agli ambienti (la puntata resta salvata)">⌂</button></div>
   <div id="tsMain"><div id="tsLeft"><div class="tsHead">📜 Trascrizione <button id="tsOrder" title="Inverti l'ordine">⇅</button></div><div id="tsTranscript" role="log" aria-live="polite"></div></div>
    <div id="tsCenter"><div id="tsCanvas"></div><div id="tsLower" hidden></div><div id="tsShot" class="tsShot"></div><div id="tsCamBar" role="radiogroup" aria-label="Regia della camera"><button data-cam="auto" class="on" title="Regia automatica (tasto 1)">🎬 Auto</button><button data-cam="totale" title="Tutti (2)">Totale</button><button data-cam="parla" title="Chi parla (3)">Chi parla</button><button data-cam="conduttore" title="Il conduttore (4)">Conduttore</button><button data-cam="pubblico" title="Il pubblico (5)">Pubblico</button></div><div id="tsBreak" hidden>📺 Torniamo dopo la pubblicità</div></div>
    <div id="tsRight"><div class="tsHead">🎬 Regia</div>
@@ -351,6 +357,7 @@ function tsEnsureViews() {
     <div class="tsHead">📣 Il pubblico (sei tu il capo-claque)</div><div class="tsClaque"><button data-claque="applausi" title="applausi all'ultima battuta">👏</button><button data-claque="risate" title="risate">😂</button><button data-claque="ooh" title="ooh!">😮</button><button data-claque="fischi" title="fischi">👎</button><button data-claque="standing" title="standing ovation">🙌</button></div>
     <div class="tsHead">Comandi</div><div class="tsCmds"><button data-cmd="prossima">⏭ Prossima</button><button data-cmd="incalza">🔥 Incalza</button><button data-cmd="calma">🕊 Calma</button><button data-cmd="applauso">👏 Applauso</button><button data-cmd="pubblicita">📺 Pubblicità</button><button id="tsSurprise" title="Fai entrare un ospite a sorpresa: dall'archivio o nuovo">🚪 Ospite a sorpresa</button></div>
     <div class="tsHead">🎬 Momenti di show</div><div class="tsMoms"><div class="row" style="gap:4px"><button id="tsMomBru" title="il conduttore fa una domanda personale e scomoda">🎯 A bruciapelo a</button><select id="tsMomTo"></select></div><div class="row" style="gap:4px"><button id="tsMomDuel" title="due ospiti al centro, botta e risposta">🥊 Faccia a faccia</button><select id="tsDuelA"></select><select id="tsDuelB"></select></div><div class="row" style="gap:4px"><button id="tsMomVote" title="chi ha ragione? vota il pubblico da casa">📊 Televoto</button><button id="tsMomOff" title="pubblicità: gli ospiti credono di non essere ripresi">🔇 Fuori onda</button></div></div>
+    <div class="tsHead">😂 Gag e giochi</div><div id="tsComedy" class="tsMoms"><div class="row" style="gap:4px;flex-wrap:wrap"><button id="tsGagGo" title="un piccolo incidente comico in studio">😂 Gag ora</button>per <select id="tsCoTo"></select><button data-rw="star" title="premio: sale il gradimento">⭐</button><button data-rw="lemon" title="dispetto: scende il gradimento">🍋</button></div><div class="row" style="gap:4px"><input id="tsPkText" placeholder="pacco: es. una parrucca" style="flex:1"><button id="tsPkGo">📦</button></div><div class="row" style="gap:4px"><select id="tsPenKind"><option value="canta">canta una strofa</option><option value="sincero">una verità su ognuno</option><option value="imita">imita il conduttore</option><option value="silenzio">due turni in silenzio</option></select><button id="tsPenGo">🎭 Penitenza</button></div></div>
     <label class="tsLab">Stile <select id="tsStyleLive"><option value="ironico">Ironico</option><option value="provocatore">Provocatore</option><option value="paterno">Paterno</option><option value="severo">Severo</option><option value="neutro">Neutro</option></select></label>
     <div class="tsHead">📋 Scaletta</div><div id="tsScal"></div>
     <label class="tsLab">🙋 Domanda dal pubblico<input id="tsAQ" placeholder="testo della domanda"></label><div class="row" style="gap:6px"><select id="tsAQto"></select><button id="tsAQgo">In coda</button></div>
@@ -367,6 +374,8 @@ function tsEnsureViews() {
   $('tsFromIsle').onclick = tsFromIsland;
   $('tsEndBtn').onclick = tsEndCard; $('tsRepBtn2').onclick = tsOpenReport; $('tsSurprise').onclick = tsSurprisePicker;
   $('tsVoiceBtn').onclick = tsVoiceToggle;
+  $('tsReplayLive').onclick = () => tsReplay('momenti');
+  $('tsMindBtn').onclick = () => { const st = TS.s; if (!st) return; st.model = st.model === 'haiku' ? 'sonnet' : 'haiku'; tsSave(); tsMindBtnSync(); toastMsg(st.model === 'haiku' ? '🧠 In studio ora si pensa con Claude Haiku: più leggero, consuma meno.' : '🧠 In studio ora si pensa con Claude Sonnet: più profondo, consuma di più.'); };
   pl.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => tsCamMode(b.dataset.cam); });
   addEventListener('keydown', (e) => { if (!window.__talkActive || $('tsPlay').hidden || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return; const m = { 1: 'auto', 2: 'totale', 3: 'parla', 4: 'conduttore', 5: 'pubblico' }[e.key]; if (m) tsCamMode(m); });
   $('tsPlayBtn').onclick = () => { if (!TS.s || TS.s.ended) return; TS.running = !TS.running; tsRenderTop(); if (TS.running) tsLoop(); };
@@ -396,7 +405,7 @@ Scrivi cosa urla: una o due frasi brevi e colorite (massimo 25 parole), riferite
   $('tsDirGo').onclick = () => { const s = TS.s; const t = $('tsDirSay').value.trim(); if (!s || s.ended || !t) return; s.pendingDir = { text: t.slice(0, 300), to: $('tsDirTo').value || 'tutti' }; s.dir.push({ t: s.lines.length, text: `📢 in onda: «${t}»` }); $('tsDirSay').value = ''; tsSave(); tsRenderDirector(); toastMsg('📢 La regia parlerà in onda alla fine della battuta in corso.'); if (!TS.running && !s.ended) { TS.running = true; tsLoop(); } };
   $('tsEvGo').onclick = () => { const x = $('tsEv').value.trim(); if (!x) return; const k = /telefon|chiama in diretta/i.test(x) ? 'tel' : /urla|grida|spettator|dal pubblico/i.test(x) ? 'urlo' : ''; if (k) tsTwist(k, x); else ev(x); $('tsEv').value = ''; };
   pl.querySelectorAll('.tsEvQ').forEach((b) => { b.onclick = () => ev(b.dataset.ev); });
-  tsFunWire(pl);
+  tsFunWire(pl); tsComedyWire();
 }
 function tsStartView() {
   window.__talkActive = true; $('tsSetup').hidden = true; $('tsPlay').hidden = false; homeHide();
@@ -432,7 +441,7 @@ function tsQueueText(t) {
 }
 function tsRenderTop() { const s = TS.s; if (!s || !$('tsTop')) return; setText($('tsTitleBar'), s.title); const spoken = s.lines.filter((l) => !l.sys).length; setText($('tsSeg'), `${s.topics[s.seg] ? `tema ${s.seg + 1}/${s.topics.length}: ${s.topics[s.seg].t}` : 'chiusura'} · battuta ${spoken}/${s.maxLines}`);
   $('tsVu').innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round(s.applause / 10) ? 'on' : ''}"></i>`).join(''); $('tsVu').setAttribute('aria-label', `applausometro ${Math.round(s.applause)}`);
-  $('tsPlayBtn').textContent = s.ended ? '🏁 Finita' : TS.running ? '⏸ Pausa' : '▶ Riprendi'; $('tsPlayBtn').disabled = !!s.ended; $('tsEndBtn').hidden = !s.ended; }
+  tsMindBtnSync(); $('tsPlayBtn').textContent = s.ended ? '🏁 Finita' : TS.running ? '⏸ Pausa' : '▶ Riprendi'; $('tsPlayBtn').disabled = !!s.ended; $('tsEndBtn').hidden = !s.ended; }
 function tsRenderDirector() {
   const s = TS.s; if (!s || !$('tsEarList')) return;
   $('tsEarList').innerHTML = s.ear.slice(-6).reverse().map((e) => `<div class="ear ${e.state}">${e.state === 'attesa' ? '⏳' : e.state === 'usato' ? '✓' : '✕'} «${esc(e.text)}»${e.now ? ' <small>subito</small>' : ''}${e.why ? `<div class="legend">${esc(s.host.name)}: ${esc(e.why)}</div>` : ''}</div>`).join('');
@@ -449,7 +458,7 @@ function tsShowLine(line) { // "spoken": lower third, spotlight, camera cut, tex
     if (p && $('tsLower')) { const c = tsChar(p); $('tsLower').hidden = false; $('tsLower').innerHTML = `<b>${esc(p.name.toUpperCase())}</b><span>${esc(p === s.host ? 'il conduttore' : p.role || (c.short || '').slice(0, 50))}</span>`; }
     if (TS.three) { if (TS.camMode === 'auto' || !TS.camMode) TS.three.focus(p, line); else TS.three.manual(TS.camMode, p); }
     const text = line.text || ''; const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const cps = 32; const typeMs = reduce ? 0 : text.length / cps * 1000; const holdMs = Math.max(1800, Math.min(5000, 1000 + text.length * 22)); // typing at a calm reading pace, then time to finish reading
+    const rsp = line.replay ? (TS.replaySpeed || 1) : 1; /* replay speed: 0.5 = slow motion, 2 = fast */ const cps = 32 * rsp; const typeMs = reduce ? 0 : text.length / cps * 1000; const holdMs = Math.max(1800, Math.min(5000, 1000 + text.length * 22)) / rsp; // typing at a calm reading pace, then time to finish reading
     const b = TS.three && TS.three.bub;
     if (b && line.director) { TS.bubble = { p: null, dir: true }; b.hidden = false; b.className = 'director'; b.style.left = '50%'; b.style.top = '120px'; b.innerHTML = `<div class="bWho">${esc(line.label || '📢 LA REGIA')}${line.label && !/REGIA/.test(line.label) ? ' · ' + esc(line.who) : ''} → ${esc(line.to || 'tutti')}</div><div class="bTxt"></div>`; const el = b.querySelector('.bTxt'); let i = 0; const step = () => { if (!TS.bubble || !TS.bubble.dir) return; i = Math.min(text.length, i + 2); el.textContent = '«' + text.slice(0, i) + (i < text.length ? '▍' : '»'); if (i < text.length) setTimeout(step, 1000 / cps * 2); }; reduce ? (el.textContent = '«' + text + '»') : step(); if ($('tsLower')) { $('tsLower').hidden = false; $('tsLower').innerHTML = `<b>${esc((line.label && !/REGIA/.test(line.label) ? line.who : 'LA REGIA').toUpperCase())}</b><span>${esc(line.sub || 'voce fuori campo')}</span>`; } }
     if (b && p) { TS.bubble = { p }; b.hidden = false; b.className = (p === s.host ? 'host ' : '') + (/acces|offes/.test(line.tono || '') ? 'hot' : '');
@@ -461,7 +470,7 @@ function tsShowLine(line) { // "spoken": lower third, spotlight, camera cut, tex
       if (TS.voiceOn && TS.tts) { try { TS.tts.stop(); } catch (e) {} } finish(); tsRenderTranscript(); };
     TS.cutCurrent = cut;
     if (TS.voiceOn && TS.tts && p && text !== '(resta in silenzio)') { const t0 = Date.now(); TS.tts.speak(text, { voice: tsVoiceOf(p), language: 'it' }).then(() => setTimeout(finish, Math.max(400, Math.min(16000, typeMs + holdMs) - (Date.now() - t0) < 0 ? 400 : 600))).catch((e) => { if (e && (e.code === 'not_granted' || e.code === 'unavailable')) { TS.voiceOn = false; tsVoiceBtnSync(); } setTimeout(finish, Math.max(300, Math.min(16000, typeMs + holdMs) - (Date.now() - t0))); }); }
-    else setTimeout(finish, Math.min(16000, typeMs + holdMs));
+    else setTimeout(finish, Math.min(16000 / rsp, typeMs + holdMs));
   });
 }
 setInterval(() => { if (window.__talkActive && TS.s && !TS.s.ended && TS.running) { tsQueueText(); tsRenderChips(); if (TS.breakUntil && $('tsBreak')) $('tsBreak').hidden = Date.now() > TS.breakUntil; } }, 1000);
@@ -612,6 +621,8 @@ function tsCamMode(m) { TS.camMode = m; document.querySelectorAll('#tsCamBar [da
 /* ---------- voices (platform text-to-speech), one per person ---------- */
 const VOICES = ['buttery', 'airy', 'glassy', 'rounded'];
 function tsVoiceOf(p) { const s = TS.s; if (p === s.host) return 'buttery'; const i = s.guests.indexOf(p); return VOICES[(i + 1) % VOICES.length]; }
+/** Mind switch label follows the episode that is on air. */
+function tsMindBtnSync() { const b = $('tsMindBtn'); if (b && TS.s) b.textContent = TS.s.model === 'haiku' ? '🧠 Haiku' : '🧠 Sonnet'; }
 function tsVoiceBtnSync() { const b = $('tsVoiceBtn'); if (b) { b.textContent = TS.voiceOn ? '🔊 Voci' : '🔇 Voci'; b.setAttribute('aria-pressed', String(!!TS.voiceOn)); } }
 async function tsVoiceToggle() {
   if (TS.voiceOn) { TS.voiceOn = false; try { TS.tts && await TS.tts.stop(); } catch (e) {} tsVoiceBtnSync(); return; }

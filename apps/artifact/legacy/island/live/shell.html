@@ -20,6 +20,8 @@
   #topBar button.on, #unitBar button.on, #drawer button.on { background:var(--wood); color:#fff7e6; }
   button.danger { color:var(--brick) !important; }
   /* top bar */
+  .toolTag { position:fixed; z-index:18; transform:translateY(-50%); pointer-events:none; background:#fff7e6ee; color:#3a2a14; border:1px solid #b8945a; border-radius:8px; padding:1px 6px; font:600 11px system-ui; white-space:nowrap; display:none; box-shadow:0 1px 4px #0003; }
+  #topBar:has(#menu[open]) { z-index:30; } /* the open settings menu must cover the diary drawer (z 23) */
   #topBar { z-index:22; position:fixed; top:8px; left:8px; right:8px; min-height:48px; padding:4px 10px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
   .tb { display:flex; align-items:center; gap:8px; }
   .tb-time { min-width:200px; } #wxIcon { font-size:26px; }
@@ -103,6 +105,9 @@
   #awayCard h3 { margin:0 0 6px; font-family:Georgia,serif; }
   #skipBtn.on { animation:pulse 1s infinite; }
   #cardsCard { z-index:43; position:fixed; left:50%; top:16%; transform:translateX(-50%); width:min(640px,94vw); padding:14px 16px; }
+  #prodCard { z-index:44; position:fixed; right:12px; top:84px; width:min(430px,94vw); max-height:calc(100vh - 110px); overflow:auto; padding:12px 14px; font-size:13px; }
+  #prodCard fieldset { border:1px solid #c9a86a; border-radius:6px; margin:8px 0 0; padding:6px 8px; } #prodCard legend { font-weight:bold; }
+  #prodCard .row { gap:6px; margin-top:4px; flex-wrap:wrap; } #prodCard input, #prodCard select { font-size:12px; max-width:100%; } #prodCard .chip { white-space:nowrap; }
   #cardsCard h3 { margin:0 0 4px; font-family:Georgia,serif; } .fcards { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:10px 0; }
   .fcard { border:2px solid var(--wood) !important; border-radius:8px !important; background:linear-gradient(#fff8e8,#efe2bf) !important; padding:12px 10px !important; text-align:center; min-height:150px; display:flex; flex-direction:column; gap:6px; align-items:center; justify-content:center; box-shadow:0 3px 0 #8a6a3a !important; }
   .fcard .ic { font-size:34px; } .fcard b { font-family:Georgia,serif; font-size:14.5px; } .fcard span { font-size:12px; font-weight:400; color:var(--ink2); }
@@ -257,6 +262,9 @@
   #vbHud { position:absolute; left:10px; top:10px; z-index:5; display:flex; flex-direction:column; align-items:center; gap:2px; background:rgba(10,18,32,.7); border-radius:10px; padding:4px 6px; font-size:11px; color:var(--v-muted); pointer-events:none; } #vbHud.hit { box-shadow:0 0 0 2px #ff7a6b,0 0 18px rgba(255,122,107,.6); }
   #vbFF.on { background:var(--v-focus); color:#0a1220; } .vRel { font-size:13px; color:var(--v-muted); padding:2px 0; }
   .vbBar button, .vbBar select { min-height:30px; padding:2px 8px; font-size:14px; white-space:nowrap; } .vbBar { flex-wrap:nowrap; }
+  .vbrBar { position:absolute; left:50%; transform:translateX(-50%); top:52px; z-index:9; width:min(560px,92%); background:#141018f0; color:#fff; border-radius:10px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; font:13px system-ui; box-shadow:0 6px 20px #0008; }
+  .vbrBar .vbrT { background:#e3263b; border-radius:4px; padding:2px 8px; font:800 12px system-ui; letter-spacing:.06em; } .vbrBar input[type=range] { width:100%; accent-color:#e3263b; } .vbrBar .ctl { display:flex; gap:4px; flex-wrap:wrap; align-items:center; }
+  .vbrBar button { background:#2b2333; color:#fff; border:1px solid #4a3f55; border-radius:6px; padding:3px 8px; font:600 13px system-ui; cursor:pointer; } .vbrBar button.on { background:#ffd34d; color:#141018; } .vbrBar button.live { background:#e3263b; border-color:#e3263b; margin-left:auto; }
   .vbBar { position:absolute; top:8px; right:8px; display:flex; gap:6px; align-items:center; background:rgba(10,18,32,.75); border-radius:8px; padding:4px 6px; font-size:12px; z-index:5; } .vbBar label { display:flex; gap:4px; align-items:center; }
   .vBrief { display:flex; flex-direction:column; gap:8px; } .vBrKind { font-weight:800; color:var(--v-accent); margin:0; } .vBrRow { display:grid; grid-template-columns:30px 1fr; gap:8px; align-items:start; } .vBrIcon { font-size:20px; line-height:1.2; } .vBrRow p, .vBrRow ul { margin:2px 0 0; } .vBrRow ul { padding-left:18px; }
   .hvBtns { display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; } .hvBtns button { margin-top:0 !important; }
@@ -331,7 +339,7 @@
   @media (max-width:860px) { .rmSetup, .rmWork { grid-template-columns:1fr; height:auto; } .rmSide { position:static; } .rmBook { overflow:visible; } aside.rmNote { border-left:0; border-top:1px solid #cbb48a; } }
   #homeView { position:fixed; inset:0; z-index:58; background:radial-gradient(circle at 30% 20%,#3a2a1e,#140c08); overflow:auto; padding:20px 14px; }
   .hvBox { max-width:1060px; margin:0 auto; background:#f3ead3; border:2px solid #6b4a2b; border-radius:12px; padding:18px 20px; color:#2b2116; }
-  .hvBox h1 { font-family:Georgia,serif; margin:0 0 4px; } .hvSub { margin:0 0 14px; color:#4f4433; }
+  .hvBox h1 { font-family:Georgia,serif; margin:0 0 4px; } .hvSub { margin:0 0 14px; color:#4f4433; } .hvBackup { margin:14px 0 0; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .hvGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:14px; }
   .envCard { background:#fbf6e8; border:1px solid #c9a86a; border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:6px; box-shadow:0 2px 0 #d9c79e; }
   .envCard h2 { margin:0; font-family:Georgia,serif; font-size:20px; } .envCard p { margin:0; font-size:13.5px; } .envArt { font-size:44px; line-height:1; }
@@ -370,6 +378,9 @@
   #tsMurBox { position:absolute; inset:0; pointer-events:none; z-index:4; overflow:hidden; } .tsMur { position:absolute; transform:translate(-50%,-100%); background:#fff7e0; color:#2b2116; border-radius:10px; padding:2px 8px; font-size:13px; font-weight:700; box-shadow:0 2px 8px rgba(0,0,0,.4); white-space:nowrap; animation:murIn .25s ease-out; } .tsMur.crowd { background:#2c1c24; color:#ffd27a; border:1px solid #c08a2e; font-size:15px; } .tsMur.off { background:#3a3a44; color:#e8e8ee; font-weight:400; font-style:italic; white-space:normal; max-width:260px; }
   @keyframes murIn { from { transform:translate(-50%,-80%) scale(.6); opacity:0 } to { transform:translate(-50%,-100%) scale(1); opacity:1 } }
   .tsVote { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:rgba(18,10,14,.92); border:2px solid #c08a2e; border-radius:10px; padding:12px 16px; min-width:300px; z-index:6; color:#f6efe4; } .tsVote .vr { display:grid; grid-template-columns:120px 1fr 40px; gap:6px; align-items:center; margin-top:6px; } .tsVote i { height:12px; background:#3a2a30; border-radius:6px; overflow:hidden; } .tsVote u { display:block; height:100%; background:#c08a2e; transition:width 2s ease-out; }
+  .tsReplayBar { position:absolute; left:50%; transform:translateX(-50%); top:78px; z-index:7; width:min(560px,90%); background:#141018f0; color:#fff; border-radius:10px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; font:13px system-ui; box-shadow:0 6px 20px #0008; }
+  .tsReplayBar input[type=range] { width:100%; accent-color:#e3263b; } .tsReplayBar .ctl { display:flex; gap:4px; flex-wrap:wrap; align-items:center; }
+  .tsReplayBar button { background:#2b2333; color:#fff; border:1px solid #4a3f55; border-radius:6px; padding:3px 8px; font:600 13px system-ui; cursor:pointer; } .tsReplayBar button.on { background:#ffd34d; color:#141018; } .tsReplayBar button.live { background:#e3263b; border-color:#e3263b; margin-left:auto; }
   .tsReplayTag { position:absolute; left:12px; top:44px; background:#b5352a; color:#fff; font-weight:700; padding:3px 10px; border-radius:6px; z-index:6; }
   .tChorus { font-size:12px; color:#ffdca0; margin-top:2px; } .tLine.offair { opacity:.85; border-left:3px dashed #8a8a96; } .tLine.offair .tText::before { content:'🔇 '; }
   .tsClaque { display:flex; gap:4px; } .tsClaque button { font-size:20px; padding:2px 8px; flex:1; } .tsMoms { display:flex; flex-direction:column; gap:4px; } .tsMoms select { max-width:110px; } .tsMoms button { white-space:nowrap; }
@@ -392,11 +403,14 @@
   <div class="tb tb-wx"><b id="wxName">Sereno</b><button id="wxStop" style="display:none;padding:0 6px;font-size:11px" title="Termina il meteo forzato">⚡ ✖</button><span id="wxTemp"></span><span id="wxSea"></span></div>
   <button class="tb" id="ageBadge" title="Età della sopravvivenza">🏛 Naufrago</button>
   <div class="tb" id="resBar" aria-label="Scorte del campo"></div>
-  <div class="tb tb-ctl"><button id="play" title="Avvia o metti in pausa il tempo dell'isola (P)">▶ Avvia</button><button id="stopBtn" title="Termina l'esperimento (non è una pausa)">⏹</button><button id="thinkBtn" title="Cosa fa il tempo mentre qualcuno pensa">🧠⏸</button><div class="seg" role="radiogroup" aria-label="Velocità"><button data-speed="1" class="on" role="radio" aria-checked="true" title="1 giorno ≈ 3 minuti più i tempi di pensiero">1×</button><button data-speed="4" role="radio" aria-checked="false" title="4 volte più veloce (i tempi di pensiero di Claude restano uguali)">4×</button><button data-speed="15" role="radio" aria-checked="false" title="15 volte più veloce (i tempi di pensiero di Claude restano uguali)">15×</button><button data-speed="30" role="radio" aria-checked="false" title="30 volte più veloce (i tempi di pensiero di Claude restano uguali)">30×</button><button data-speed="60" role="radio" aria-checked="false" title="60 volte più veloce (i tempi di pensiero di Claude restano uguali)">60×</button></div><button id="namesBtn" class="on" title="Etichette dei nomi sulla mappa (tasto L)">🏷</button><button id="skipBtn" title="Salta al prossimo momento interessante (tasto K)">⏭</button></div>
+  <div class="tb tb-ctl"><button id="play" title="Avvia o metti in pausa il tempo dell'isola (P)">▶ Avvia</button><button id="stopBtn" title="Termina l'esperimento (non è una pausa)">⏹</button><button id="thinkBtn" title="Cosa fa il tempo mentre qualcuno pensa">🧠⏸</button><div class="seg" role="radiogroup" aria-label="Velocità"><button data-speed="1" class="on" role="radio" aria-checked="true" title="1 giorno ≈ 3 minuti più i tempi di pensiero">1×</button><button data-speed="4" role="radio" aria-checked="false" title="4 volte più veloce (i tempi di pensiero di Claude restano uguali)">4×</button><button data-speed="15" role="radio" aria-checked="false" title="15 volte più veloce (i tempi di pensiero di Claude restano uguali)">15×</button><button data-speed="30" role="radio" aria-checked="false" title="30 volte più veloce (i tempi di pensiero di Claude restano uguali)">30×</button><button data-speed="60" role="radio" aria-checked="false" title="60 volte più veloce (i tempi di pensiero di Claude restano uguali)">60×</button></div><button id="namesBtn" class="on" title="Etichette dei nomi sulla mappa (tasto L)">🏷</button><button id="skipBtn" title="Salta al prossimo momento interessante (tasto K)">⏭</button><button id="prodBtn" title="Giochi della produzione: sfide, biglietti anonimi, sondaggi, pacchi, stelle e limoni, scommesse">🎭</button></div>
   <details id="menu" class="tb"><summary title="Impostazioni e partita" aria-label="Menu">⚙</summary><div class="menuBody">
     <button type="button" onclick="archOpen()" title="Archivio personaggi">👥 Archivio personaggi</button>
     <button type="button" onclick="ENG.G && (ENG.G.running = false); homeShow()" title="Torna alla scelta dell'ambiente (la partita resta salvata)">⌂ Ambienti</button>
     <button id="audioBtn" title="Suoni dell'ambiente generati dal browser">🔇 Audio</button>
+    <button id="mindBtn" title="Il modello che pensa per i personaggi. Si può cambiare anche a partita iniziata: vale dalla prossima decisione">🧠 Mente: Sonnet</button>
+    <button id="fateBtn" title="Spento: chi attacca ci prova e l'esito dipende dai rapporti di forza. Acceso: le tue richieste accadono come le scrivi, anche se sarebbero impossibili">⚖ Realismo</button>
+    <button id="styleBtn" class="on" title="Nuovo stile dei personaggi (facce, stile a cartone, corporature e vestiti) o quello di prima">🎨 Stile nuovo</button>
     <button id="labelsBtn" title="Mostra i nomi degli oggetti e animali aggiunti">🏷 Etichette</button>
     <button id="bubblesBtn" class="on" title="Fumetti sopra i personaggi">💬 Fumetti</button>
     <button id="viewBtn" title="Vista classica isometrica (come i vecchi giochi di strategia) o vista in prospettiva (tasto V)">🧭 Vista: prospettiva</button>

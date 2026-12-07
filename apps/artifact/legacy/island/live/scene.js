@@ -110,6 +110,11 @@ seaMat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, seaU);
   sh.vertexShader = 'uniform float uTime, uWaves, uWind, uTide;\nattribute float aDamp;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
     transformed.y = uTide + aDamp * uWaves * (sin(position.x * 0.35 + uTime * (1.1 + uWind)) + cos(position.z * 0.28 + uTime * 0.9) * 0.8 + sin((position.x + position.z) * 0.9 + uTime * 2.2) * 0.35 * uWind);`); };
 const seaMesh = mesh(seaGeo, seaMat, false, true); seaMesh.frustumCulled = false; scene.add(seaMesh);
+/** Shore sparkles for the glowing-sea card: points along the breaking line, additive so they read as light at night. Hidden by default. */
+const glowSparks = (() => { const N = 900, pos = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const p = ISL.shoreAt(Math.random() * Math.PI * 2, 0.2 + Math.random() * Math.random() * 4); pos[i * 3] = p[0]; pos[i * 3 + 1] = 0.12 + Math.random() * 0.15; pos[i * 3 + 2] = p[1]; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x5ee8ff, size: 0.28, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  pts.visible = false; pts.frustumCulled = false; scene.add(pts); return pts; })();
 function updateSea(time, waves, wind, tide) { seaU.uTime.value = time; seaU.uWaves.value = waves; seaU.uWind.value = wind; seaU.uTide.value = tide || 0; }
 const at = (loc, dx = 0, dz = 0) => new THREE.Vector3(loc[0] + dx, groundH(loc[0] + dx, loc[1] + dz), loc[1] + dz);
 
@@ -382,6 +387,73 @@ function makeSeaCreature(name) {
   else { const b = mesh(new THREE.SphereGeometry(0.35, 8, 6), c); b.scale.set(0.7, 0.7, 2.4); g.add(b); const fin = mesh(new THREE.ConeGeometry(0.12, 0.35, 4), c); fin.position.set(0, 0.3, -0.1); fin.rotation.x = -0.4; g.add(fin); const tail = mesh(new THREE.BoxGeometry(0.6, 0.04, 0.2), c); tail.position.z = -0.85; g.add(tail); }
   g.scale.setScalar(big); g.userData.kind = 'sea'; return g;
 }
+/* ---------- library models: creatures that primitive parts drawn by Claude render badly (many thin jointed legs).
+   A ready model with jointed legs and a walking gait is used whenever the name matches, whatever parts came with it. */
+/** Arthropods the library knows: legs, colours and body plan, chosen by the animal's name. */
+const BUG_TYPES = [
+  { re: /vedova/, plan: 'spider', legs: 8, color: 0x141414, mark: 0xc81e1e },
+  { re: /tarantol/, plan: 'spider', legs: 8, color: 0x4a3020, band: 0xc8782a },
+  { re: /ragn/, plan: 'spider', legs: 8, color: 0x2e2622 },
+  { re: /scorpion/, plan: 'scorpion', legs: 8, color: 0x3d2f1c },
+  { re: /granch/, plan: 'crab', legs: 8, color: 0xc0482a },
+  { re: /formic.*ross|ross.*formic/, plan: 'insect', legs: 6, color: 0x8a2a14 },
+  { re: /scarabe/, plan: 'beetle', legs: 6, color: 0x1f5f4a },
+  { re: /scarafagg|blatt/, plan: 'beetle', legs: 6, color: 0x4a2a14 },
+  { re: /cavallett|grill|locust/, plan: 'insect', legs: 6, color: 0x6a9a3a },
+  { re: /formic|insett|mantide/, plan: 'insect', legs: 6, color: 0x2b1a12 },
+];
+const isBugName = (name) => BUG_TYPES.some((t) => t.re.test(String(name || '').toLowerCase()));
+function makeArthropod(name) {
+  const n = String(name || '').toLowerCase(); const t = BUG_TYPES.find((x) => x.re.test(n)) || BUG_TYPES[2];
+  const g = new THREE.Group(); const body = new THREE.Group(); g.add(body);
+  const c = M(t.color, { shininess: t.plan === 'beetle' ? 60 : 12 }); const dark = M(0x0c0c0c, { shininess: 80 });
+  const H = t.plan === 'crab' ? 0.22 : t.plan === 'scorpion' ? 0.14 : 0.3; // body height above the ground
+  if (t.plan === 'spider') {
+    const ceph = mesh(new THREE.SphereGeometry(0.16, 10, 8), c); ceph.scale.set(1, 0.75, 1.1); ceph.position.set(0, H, 0.12); body.add(ceph);
+    const abd = mesh(new THREE.SphereGeometry(0.26, 12, 10), c); abd.scale.set(1, 0.85, 1.25); abd.position.set(0, H + 0.08, -0.28); body.add(abd);
+    if (t.mark) { const mk = mesh(new THREE.SphereGeometry(0.07, 6, 5), M(t.mark)); mk.scale.set(1, 0.4, 1.6); mk.position.set(0, H + 0.3, -0.3); body.add(mk); }
+    [[-0.05, 0.07, 0.03], [0.05, 0.07, 0.03], [-0.1, 0.06, 0.018], [0.1, 0.06, 0.018], [-0.03, 0.1, 0.015], [0.03, 0.1, 0.015], [-0.08, 0.09, 0.012], [0.08, 0.09, 0.012]].forEach(([x, y, r]) => { const e = mesh(new THREE.SphereGeometry(r, 6, 5), dark, false); e.position.set(x, H + y - 0.02, 0.27); body.add(e); });
+    [-0.04, 0.04].forEach((x) => { const f = mesh(new THREE.ConeGeometry(0.025, 0.09, 5), dark); f.rotation.x = Math.PI; f.position.set(x, H - 0.08, 0.27); body.add(f); }); // fangs
+  } else if (t.plan === 'scorpion') {
+    const b = mesh(new THREE.BoxGeometry(0.26, 0.09, 0.5), c); b.position.set(0, H, 0); body.add(b);
+    let prev = new THREE.Group(); prev.position.set(0, H, -0.25); body.add(prev); // tail segments curling up over the back
+    for (let i = 0; i < 5; i++) { const sg = mesh(new THREE.SphereGeometry(0.06 - i * 0.004, 7, 6), c); sg.scale.set(1, 1, 1.4); sg.position.z = -0.07; prev.add(sg); const nx = new THREE.Group(); nx.position.z = -0.1; nx.rotation.x = -0.45; prev.add(nx); prev = nx; }
+    const st = mesh(new THREE.ConeGeometry(0.025, 0.12, 5), dark); st.rotation.x = Math.PI / 2 + 0.6; st.position.z = -0.05; prev.add(st);
+    [-1, 1].forEach((sd) => { const arm = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 5), c); arm.rotation.x = Math.PI / 2; arm.rotation.z = sd * 0.5; arm.position.set(sd * 0.13, H, 0.32); body.add(arm); const cl = mesh(new THREE.SphereGeometry(0.07, 7, 6), c); cl.scale.set(0.8, 0.6, 1.5); cl.position.set(sd * 0.2, H, 0.46); body.add(cl); });
+  } else if (t.plan === 'crab') {
+    const b = mesh(new THREE.SphereGeometry(0.28, 12, 8), c); b.scale.set(1.25, 0.45, 0.9); b.position.set(0, H, 0); body.add(b);
+    [-1, 1].forEach((sd) => { const st = mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.1, 4), c); st.position.set(sd * 0.07, H + 0.14, 0.2); body.add(st); const e = mesh(new THREE.SphereGeometry(0.03, 6, 5), dark, false); e.position.set(sd * 0.07, H + 0.2, 0.2); body.add(e);
+      const arm = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 5), c); arm.rotation.z = sd * 1.0; arm.rotation.x = 0.6; arm.position.set(sd * 0.32, H + 0.02, 0.22); body.add(arm); const cl = mesh(new THREE.SphereGeometry(0.1, 8, 6), c); cl.scale.set(0.9, 0.6, 1.3); cl.position.set(sd * 0.42, H + 0.06, 0.36); body.add(cl); });
+  } else { // insects and beetles: head, thorax, abdomen, antennae
+    const beetle = t.plan === 'beetle';
+    const ab = mesh(new THREE.SphereGeometry(beetle ? 0.24 : 0.16, 10, 8), c); ab.scale.set(beetle ? 1 : 0.9, beetle ? 0.6 : 0.8, 1.4); ab.position.set(0, H, beetle ? -0.08 : -0.26); body.add(ab);
+    const th = mesh(new THREE.SphereGeometry(0.1, 8, 6), c); th.scale.set(1, 0.8, 1.1); th.position.set(0, H, 0.12); body.add(th);
+    const hd = mesh(new THREE.SphereGeometry(0.08, 8, 6), c); hd.position.set(0, H + 0.02, 0.27); body.add(hd);
+    [-1, 1].forEach((sd) => { const e = mesh(new THREE.SphereGeometry(0.025, 6, 5), dark, false); e.position.set(sd * 0.06, H + 0.05, 0.31); body.add(e); const an = mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.3, 3), c); an.rotation.x = 1.0; an.rotation.z = sd * -0.4; an.position.set(sd * 0.07, H + 0.14, 0.42); body.add(an); });
+  }
+  /* jointed legs: a femur rising from the body, a knee, a tibia down to the ground; walked in two alternating groups */
+  const legs = []; const per = t.legs / 2; const span = t.plan === 'crab' ? 0.34 : t.plan === 'spider' ? 0.42 : 0.3;
+  for (let i = 0; i < per; i++) [-1, 1].forEach((sd) => {
+    const hip = new THREE.Group(); const z = t.plan === 'spider' ? 0.2 - i * 0.09 : t.plan === 'crab' ? 0.08 - i * 0.09 : 0.16 - i * 0.12;
+    hip.position.set(sd * 0.1, H, z); hip.rotation.y = sd * (Math.PI / 2) + sd * (i - (per - 1) / 2) * -0.38; body.add(hip);
+    const RISE = 0.7, DROP = 1.05; // femur angle above the horizontal, tibia angle below it (radians)
+    const fG = new THREE.Group(); fG.rotation.x = -RISE; hip.add(fG);
+    const femur = mesh(new THREE.CylinderGeometry(0.022, 0.018, span, 5), t.band && i % 2 ? M(t.band) : c); femur.rotation.x = Math.PI / 2; femur.position.z = span / 2; fG.add(femur);
+    const knee = new THREE.Group(); knee.position.z = span; fG.add(knee);
+    const tl = (H + Math.sin(RISE) * span) / Math.sin(DROP); // long enough for the tip to touch the ground
+    const tG = new THREE.Group(); tG.rotation.x = RISE + DROP; knee.add(tG);
+    const tibia = mesh(new THREE.CylinderGeometry(0.016, 0.007, tl, 5), c); tibia.rotation.x = Math.PI / 2; tibia.position.z = tl / 2; tG.add(tibia);
+    hip.userData.base = hip.rotation.y; hip.userData.grp = (i + (sd > 0 ? 1 : 0)) % 2; legs.push(hip);
+  });
+  body.userData.legs = legs; body.userData.crab = t.plan === 'crab'; if (t.plan === 'crab') body.rotation.y = Math.PI / 2; // crabs walk sideways
+  g.userData.kind = 'bug'; return g;
+}
+/** Walking gait: two alternating groups of legs swing and lift; the body bobs a little. */
+function animateBug(body, ph, moving) {
+  const legs = body.userData.legs; if (!legs) return; const sp = moving ? 9 : 1.5, amp = moving ? 0.3 : 0.05;
+  for (let i = 0; i < legs.length; i++) { const h = legs[i]; const w = Math.sin(ph * sp + h.userData.grp * Math.PI); h.rotation.y = h.userData.base + w * amp; h.position.y = h.userData.y0 != null ? h.userData.y0 : (h.userData.y0 = h.position.y); h.rotation.z = Math.max(0, w) * amp * 0.6 * (h.position.x > 0 ? -1 : 1); }
+  body.position.y = moving ? Math.abs(Math.sin(ph * sp)) * 0.015 : 0;
+}
 // any object described by Claude as a list of primitive parts
 const PERSON_SCALE = 1.35; // people are drawn 1.35× (a 1.8 m person ≈ 2.4 units)
 function makeFromParts(parts) {
@@ -412,19 +484,93 @@ function makeByName(name) {
   if (/chitarr|ukulel/.test(n)) return makeFromParts([{ f: 'box', d: [0.35, 0.08, 0.45], p: [0, 0.04, 0], c: '#a0522d' }, { f: 'box', d: [0.06, 0.03, 0.6], p: [0, 0.06, -0.5], c: '#5a3a1a' }]);
   const b = mesh(new THREE.BoxGeometry(0.45, 0.32, 0.35), M(0x9c7a4c)); b.position.y = 0.16; g.add(b); const r = mesh(new THREE.BoxGeometry(0.47, 0.04, 0.37), M(0x6b4a2b)); r.position.y = 0.3; g.add(r); return g;
 }
-function makeCustomObject(name, loc, kind, parts) {
+function makeCustomObject(name, loc, kind, parts, size, dead) {
   const g = new THREE.Group();
   let body;
-  if (Array.isArray(parts) && parts.length) { body = makeFromParts(parts); body.scale.setScalar(PERSON_SCALE); } // Claude's metres, at the same scale as the people
+  if (kind === 'bug' || (kind !== 'object' && isBugName(name))) body = makeArthropod(name); // the library model wins over a sketch
+  else if (Array.isArray(parts) && parts.length) { body = makeFromParts(parts); body.scale.setScalar(PERSON_SCALE); } // Claude's metres, at the same scale as the people
   else if (kind === 'quad') body = makeQuad(name);
   else if (kind === 'bird') body = makeBirdPerched(name);
   else if (kind === 'sea') body = makeSeaCreature(name);
   else if (/torcia|fiaccol/i.test(name)) { body = new THREE.Group(); const st = mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.9, 5), M(0x6b4a2b)); st.position.y = 0.45; st.rotation.z = 0.25; body.add(st); const fl = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.25, 6), new THREE.MeshBasicMaterial({ color: 0xffa31a })); fl.position.set(-0.11, 0.98, 0); body.add(fl); body.userData.flame = fl; }
   else if (/bottigli/i.test(name)) { body = new THREE.Group(); const b = mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.35, 8), M(0x5fae7a)); b.rotation.z = Math.PI / 2; b.position.y = 0.1; body.add(b); }
   else body = makeByName(name);
+  if (size && size !== 1) body.scale.multiplyScalar(size); // «enorme», «minuscolo»: the size the observer asked for
+  if (dead) { body.rotation.z = Math.PI / 2; body.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(body); body.position.y -= bb.min.y; } // lying on its side
   g.add(body); g.userData.body = body; g.userData.kind = kind || 'object';
   const lab = makeLabel(name); lab.userData.isLabel = true; g.userData.label = lab; lab.position.y = kind === 'sea' ? 1.6 : Math.max(1.3, new THREE.Box3().setFromObject(body).max.y + 0.5); lab.scale.set(1.8, 0.35, 1); g.add(lab);
   g.position.copy(at(loc)); scene.add(g); return g;
+}
+/* ---------- visible effects of events: things that fall, rise, swirl, burst, glow, gather in a cloud or fly ----------
+   Particles are created once per effect and moved every frame by updateEffect without allocations. */
+/** Height in metres the falling things start from, and the top of rising ones. */
+const FX_H = 16;
+/** Smallest size in metres of one falling, rising or flying element, so it can be seen from the camera. */
+const FX_MIN_VISIBLE = 0.45;
+/** Pieces left lying on the ground by one effect that falls and stays. */
+const FX_SETTLE_MAX = 90;
+/** Kinds of motion an effect can have; anything else falls. */
+const FX_KINDS = ['pioggia', 'sale', 'vortice', 'esplosione', 'bagliore', 'nuvola', 'volo'];
+function makeEffect(fx, radius) {
+  const g = new THREE.Group(); const kind = FX_KINDS.includes(fx.kind) ? fx.kind : 'pioggia';
+  let proto;
+  if (Array.isArray(fx.parts) && fx.parts.length) proto = makeFromParts(fx.parts);
+  else { proto = new THREE.Mesh(new THREE.SphereGeometry(kind === 'nuvola' ? 1.2 : 0.12, 7, 5), kind === 'bagliore' ? new THREE.MeshBasicMaterial({ color: fx.color || 0xfff2a0, transparent: true, opacity: 0.8 }) : M(fx.color || 0x9c7a4c)); }
+  /* small things (a drop, a pebble) would be invisible from the usual camera distance: they are drawn at least
+     FX_MIN_VISIBLE metres across, like a cartoon exaggerates them */
+  const box = new THREE.Box3().setFromObject(proto); const across = Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) || 0.2;
+  const base = PERSON_SCALE * (fx.size || 1) * Math.max(1, (fx.minSize || FX_MIN_VISIBLE) / across);
+  const cx = fx.loc ? fx.loc[0] : 0, cz = fx.loc ? fx.loc[1] : 0; g.position.set(cx, 0, cz);
+  for (let i = 0; i < fx.count; i++) {
+    const p = proto.clone(); const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * radius;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r; const fl = Math.max(-0.2, groundH(cx + x, cz + z));
+    p.userData.seed = { a, r, h: Math.random(), s: 0.7 + Math.random() * 0.6, spin: Math.random() * 6, b: base * (0.8 + Math.random() * 0.4), floor: fl };
+    p.scale.setScalar(p.userData.seed.b); g.add(p);
+  }
+  g.userData.kind = kind; g.userData.low = !!fx.low; g.userData.bouncy = !!fx.bouncy && kind === 'pioggia'; scene.add(g);
+  /* what falls and stays: pieces lying on the ground, revealed while it falls and kept after it stops */
+  if (fx.settle && kind === 'pioggia') {
+    const gr = new THREE.Group(); const n = Math.min(FX_SETTLE_MAX, fx.count); gr.position.set(cx, 0, cz);
+    for (let i = 0; i < n; i++) { const p = proto.clone(); const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * radius; const x = Math.cos(a) * r, z = Math.sin(a) * r; const h = groundH(cx + x, cz + z);
+      if (h < 0.05) continue; const b = base * (0.8 + Math.random() * 0.5); p.scale.set(b, fx.bouncy ? b : b * 0.55, b); p.position.set(x, h + (fx.bouncy ? b * 0.12 : 0), z); p.userData.round = !!fx.bouncy; p.rotation.y = Math.random() * 6.28; p.userData.b = b; p.visible = false; gr.add(p); }
+    scene.add(gr); g.userData.ground = gr;
+  }
+  return g;
+}
+/** Shows the fallen pieces: `shown` 0..1 of them visible, `size` 0..1 as they dry up and vanish. */
+function settleEffect(g, shown, size) {
+  const gr = g.userData.ground; if (!gr) return; const ch = gr.children; const k = Math.round(ch.length * shown);
+  for (let i = 0; i < ch.length; i++) { const p = ch[i]; p.visible = i < k && size > 0.02; if (p.visible) p.scale.set(p.userData.b * size, p.userData.b * (p.userData.round ? 1 : 0.55) * size, p.userData.b * size); }
+}
+function removeEffect(g) { scene.remove(g); if (g.userData.ground) scene.remove(g.userData.ground); }
+/* ---------- rain leaves puddles that grow while it rains and dry up afterwards ---------- */
+/** Number of puddles on the island; each one appears at its own wetness, so they grow in number and size. */
+const PUDDLES = 34;
+const puddles = (() => { const g = new THREE.Group(); const mat = new THREE.MeshPhongMaterial({ color: 0x5f7f96, transparent: true, opacity: 0.55, shininess: 90, depthWrite: false });
+  let tries = 0; while (g.children.length < PUDDLES && tries++ < 600) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 22; const x = Math.cos(a) * r, z = Math.sin(a) * r; const h = groundH(x, z); if (h < 0.15) continue;
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.5 + Math.random() * 0.9, 12), mat); m.rotation.x = -Math.PI / 2; m.scale.set(1, 0.6 + Math.random() * 0.6, 1); m.position.set(x, h + 0.03, z); m.userData.at = Math.random(); m.visible = false; g.add(m); }
+  scene.add(g); return g; })();
+/** wet 0..1: how much water lies on the ground. */
+function setWetness(wet) { const ch = puddles.children; for (let i = 0; i < ch.length; i++) { const m = ch[i]; const f = (wet - m.userData.at * 0.8) / 0.2; m.visible = f > 0; if (f > 0) { const sc = Math.min(1, f); m.scale.x = sc; m.scale.z = sc; } } }
+
+/** Bouncy falls: a cycle is a fall plus bounces lasting (BOUNCE_CYCLE - 1) of a fall; first bounce height (m). */
+const BOUNCE_CYCLE = 1.6, BOUNCE_H = 1.4;
+function updateEffect(g, rt) {
+  const kind = g.userData.kind; const ch = g.children;
+  for (let i = 0; i < ch.length; i++) {
+    const p = ch[i]; const q = p.userData.seed; let x = Math.cos(q.a) * q.r, z = Math.sin(q.a) * q.r, y;
+    if (kind === 'sale') y = q.floor + ((rt * 1.5 * q.s + q.h * FX_H) % FX_H);
+    else if (kind === 'vortice') { const hh = (rt * 2 * q.s + q.h * 10) % 10; const an = q.a + rt * 3 * q.s; const rr = 0.4 + hh * 0.35; x = Math.cos(an) * rr; z = Math.sin(an) * rr; y = q.floor + hh; }
+    else if (kind === 'esplosione') { const t = (rt * 0.5 * q.s + q.h) % 1; x *= t * 1.4; z *= t * 1.4; y = q.floor + 0.5 + Math.sin(t * Math.PI) * 6 * q.s; p.scale.setScalar(q.b * (1 - t) + 0.01); }
+    else if (kind === 'bagliore') { x *= 0.3; z *= 0.3; y = q.floor + 3 + Math.sin(rt * 2 + q.h * 6) * 0.5; p.scale.setScalar(q.b * (1 + Math.sin(rt * 4 + q.spin) * 0.3)); }
+    else if (kind === 'nuvola') { x += Math.sin(rt * 0.2 + q.h * 6); y = 12 + q.h * 3; }
+    else if (kind === 'volo') { const low = g.userData.low; const an = q.a + rt * (low ? 4 : 0.5) * q.s; x = Math.cos(an) * q.r; z = Math.sin(an) * q.r; y = q.floor + (low ? 0.25 + q.h * 0.9 + Math.sin(rt * 9 + q.spin) * 0.15 : 4 + q.h * 6 + Math.sin(rt * 2 + q.spin) * 0.4); p.rotation.y = -an; } // low: flies buzzing over something rotting
+    else if (g.userData.bouncy) { const u = (rt * 6 * q.s + q.h * FX_H * BOUNCE_CYCLE) % (FX_H * BOUNCE_CYCLE); // fall, then two bounces that lose height
+      if (u < FX_H) y = q.floor + FX_H - u; else { const v = (u - FX_H) / (FX_H * (BOUNCE_CYCLE - 1)); y = q.floor + (v < 0.65 ? Math.sin(v / 0.65 * Math.PI) * BOUNCE_H : Math.sin((v - 0.65) / 0.35 * Math.PI) * BOUNCE_H * 0.35) * q.s; x += v * q.s * 1.5; } }
+    else y = q.floor + FX_H - ((rt * 6 * q.s + q.h * FX_H) % FX_H);
+    p.position.set(x, y, z);
+    if (kind === 'pioggia' || kind === 'sale' || kind === 'esplosione') { p.rotation.x = rt * q.s + q.spin; p.rotation.z = rt * 0.7 * q.s; }
+  }
 }
 function makeGrave(loc) {
   const g = new THREE.Group();
@@ -435,22 +581,119 @@ function makeGrave(loc) {
 }
 
 /* people */
+/* ================= PROTOTYPE (throwaway copy): silhouettes, toon style, expressive faces =================
+   Only the choices approved here go to Unscripted, as data (proportions, palette, outline width, expressions,
+   accessories); this rendering code is not ported. PROTO.on switches between the new and the current style. */
+const PROTO = { on: true, labels: true, demo: null };
+const toonGrad = (() => { const t = new THREE.DataTexture(new Uint8Array([110, 110, 110, 185, 185, 185, 255, 255, 255]), 3, 1, THREE.RGBFormat); t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+/** Outline width as a fraction of each part's size (inverted hull: a black back-facing copy slightly larger). */
+const OUTLINE = 1.08;
+const OUTLINE_MAT = new THREE.MeshBasicMaterial({ color: 0x1b1410, side: THREE.BackSide });
+const PM = (color) => PROTO.on ? new THREE.MeshToonMaterial({ color, gradientMap: toonGrad }) : M(color);
+function pmesh(geo, mat, cast = true) { const m = mesh(geo, mat, cast); if (PROTO.on) { const o = new THREE.Mesh(geo, OUTLINE_MAT); o.scale.setScalar(OUTLINE); o.userData.outline = true; m.add(o); } return m; }
+/** Body builds: width of torso and limbs, height, belly. */
+const BUILDS = { thin: { w: 0.82, h: 1.06, belly: 0 }, round: { w: 1.22, h: 0.96, belly: 1 }, broad: { w: 1.3, h: 1.04, belly: 0 }, small: { w: 0.95, h: 0.86, belly: 0 }, tall: { w: 0.95, h: 1.14, belly: 0 }, mid: { w: 1, h: 1, belly: 0 } };
+/** Head size relative to the current drawing: bigger heads read better from far away and on a stream. */
+const HEAD_SCALE = 1.4;
+/* ---- faces drawn on a canvas, redrawn only when the expression changes ---- */
+const FACE_PX = 128;
+function drawFace(ctx, ex, blink, eyes = 2) {
+  const W = FACE_PX; ctx.clearRect(0, 0, W, W); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; const ink = '#1d1410';
+  const eye = (x, y) => {
+    if (ex === 'dead') { ctx.strokeStyle = ink; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x - 9, y - 9); ctx.lineTo(x + 9, y + 9); ctx.moveTo(x + 9, y - 9); ctx.lineTo(x - 9, y + 9); ctx.stroke(); return; }
+    if (ex === 'sleep' || blink || ex === 'laugh') { ctx.strokeStyle = ink; ctx.lineWidth = 5; ctx.beginPath(); if (ex === 'laugh') ctx.arc(x, y + 4, 9, Math.PI * 1.1, Math.PI * 1.9); else ctx.arc(x, y - 3, 9, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke(); return; }
+    const r = ex === 'scared' ? 15 : 13; ctx.fillStyle = '#fff'; ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(x, y, r * 0.85, r, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(x + (ex === 'disgust' ? 3 : 0), y + (ex === 'sad' || ex === 'embarrassed' ? 3 : 1), ex === 'scared' ? 5 : 7, 0, Math.PI * 2); ctx.fill();
+  };
+  const brow = (x, y, tilt) => { ctx.strokeStyle = ink; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(x - 10, y + tilt); ctx.lineTo(x + 10, y - tilt); ctx.stroke(); };
+  const ey = 52; if (eyes === 1) eye(64, ey); else if (eyes >= 3) { eye(36, ey + 4); eye(64, ey - 8); eye(92, ey + 4); } else { eye(42, ey); eye(86, ey); }
+  const bt = { angry: 6, sad: -5, scared: -2, disgust: 4, embarrassed: -4 }[ex];
+  if (bt != null) { const by = ex === 'scared' ? ey - 24 : ey - 19; brow(42, by, bt); brow(86, by, -bt); }
+  if (ex === 'embarrassed' || ex === 'laugh') { ctx.fillStyle = 'rgba(235,90,110,0.55)'; [[30, 74], [98, 74]].forEach(([x, y]) => { ctx.beginPath(); ctx.ellipse(x, y, 11, 6, 0, 0, Math.PI * 2); ctx.fill(); }); }
+  ctx.strokeStyle = ink; ctx.fillStyle = '#5a1e1e'; ctx.lineWidth = 7; ctx.beginPath(); const mx = 64, my = 88;
+  switch (ex) {
+    case 'happy': ctx.arc(mx, my - 8, 16, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke(); break;
+    case 'laugh': ctx.moveTo(mx - 18, my - 6); ctx.quadraticCurveTo(mx, my + 26, mx + 18, my - 6); ctx.closePath(); ctx.fill(); ctx.stroke(); break;
+    case 'sad': ctx.arc(mx, my + 12, 14, Math.PI * 1.2, Math.PI * 1.8); ctx.stroke(); break;
+    case 'angry': ctx.rect(mx - 14, my - 4, 28, 10); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(mx - 14, my + 1); ctx.lineTo(mx + 14, my + 1); ctx.lineWidth = 2; ctx.stroke(); break;
+    case 'scared': ctx.ellipse(mx, my + 2, 8, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); break;
+    case 'disgust': ctx.moveTo(mx - 16, my); ctx.quadraticCurveTo(mx - 8, my - 8, mx, my); ctx.quadraticCurveTo(mx + 8, my + 8, mx + 16, my); ctx.stroke(); ctx.fillStyle = '#d86a7a'; ctx.beginPath(); ctx.ellipse(mx + 6, my + 6, 5, 6, 0, 0, Math.PI * 2); ctx.fill(); break;
+    case 'embarrassed': ctx.moveTo(mx - 12, my); for (let i = 0; i < 4; i++) ctx.lineTo(mx - 12 + (i + 1) * 6, my + (i % 2 ? 0 : 4)); ctx.stroke(); break;
+    case 'talk': ctx.ellipse(mx, my, 10, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); break;
+    case 'talk2': ctx.ellipse(mx, my, 9, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); break;
+    case 'sleep': ctx.arc(mx, my, 4, 0, Math.PI * 2); ctx.stroke(); break;
+    case 'dead': ctx.moveTo(mx - 12, my + 2); ctx.lineTo(mx + 12, my + 2); ctx.stroke(); break;
+    default: ctx.moveTo(mx - 9, my); ctx.lineTo(mx + 9, my); ctx.stroke();
+  }
+}
+function setFace(P, ex, blink) { if (!P.face) return; const k = ex + (blink ? '-b' : ''); if (P.faceKey === k) return; P.faceKey = k; drawFace(P.face.ctx, ex, blink, P.eyes || 2); P.face.tex.needsUpdate = true; }
 function makePerson(o) {
-  const root = new THREE.Group(); const pose = new THREE.Group(); root.add(pose);
-  const skin = M(o.skin || 0xe0ac69), shirt = M(o.shirt || 0x7fb3d5), pants = M(o.pants || 0xc2a878), hairM = M(o.hair || 0x4a3020);
+  const L = o.look || {}; const B = BUILDS[L.build] || BUILDS.mid; const W = PROTO.on ? B.w : 1;
+  const root = new THREE.Group(); root.userData.person = true; const pose = new THREE.Group(); root.add(pose);
+  const MM = PROTO.on ? PM : M; const mk = PROTO.on ? pmesh : mesh;
+  const skin = MM(o.skin || 0xe0ac69), shirt = MM(o.shirt || 0x7fb3d5), pants = MM(o.pants || 0xc2a878), hairM = MM(o.hair || 0x4a3020);
+  const top = PROTO.on ? (L.top || 'tshirt') : 'long', bottom = PROTO.on ? (L.bottom || 'trousers') : 'trousers';
   const hips = new THREE.Group(); hips.position.y = 0.62; pose.add(hips);
-  const legL = new THREE.Group(), legR = new THREE.Group(); legL.position.set(-0.12, 0, 0); legR.position.set(0.12, 0, 0); hips.add(legL, legR);
-  [legL, legR].forEach((l) => { const m = mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.62, 6), pants); m.position.y = -0.31; l.add(m); const f = mesh(new THREE.BoxGeometry(0.12, 0.06, 0.2), skin); f.position.set(0, -0.6, 0.04); l.add(f); });
-  const torso = new THREE.Group(); hips.add(torso);
-  { const b = mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.62, 7), shirt); b.position.y = 0.31; torso.add(b); }
-  const head = new THREE.Group(); head.position.y = 0.84; torso.add(head);
-  { const h = mesh(new THREE.SphereGeometry(0.19, 10, 8), skin); head.add(h);
-    const hair = mesh(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.2), hairM); hair.position.y = 0.02; hair.rotation.x = -0.25; head.add(hair);
-    if (o.longHair) { const lh = mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.35, 8), hairM); lh.position.set(0, -0.1, -0.06); head.add(lh); }
-    [-0.07, 0.07].forEach((x) => { const e = mesh(new THREE.SphereGeometry(0.025, 5, 4), M(0x222222), false); e.position.set(x, 0.03, 0.17); head.add(e); }); }
-  const beard = mesh(new THREE.ConeGeometry(0.14, 0.2, 7), hairM); beard.rotation.x = Math.PI; beard.position.set(0, -0.12, 0.09); head.add(beard); beard.visible = !!o.beard;
+  const legL = new THREE.Group(), legR = new THREE.Group(); legL.position.set(-0.12 * W, 0, 0); legR.position.set(0.12 * W, 0, 0); hips.add(legL, legR);
+  [legL, legR].forEach((l) => {
+    if (bottom === 'shorts' || bottom === 'skirt') { const up = mk(new THREE.CylinderGeometry(0.085 * W, 0.08 * W, 0.26, 7), bottom === 'skirt' ? skin : pants); up.position.y = -0.13; l.add(up); const lo = mk(new THREE.CylinderGeometry(0.07 * W, 0.065 * W, 0.38, 7), skin); lo.position.y = -0.43; l.add(lo); }
+    else { const m = mk(new THREE.CylinderGeometry(0.08 * W, 0.07 * W, 0.62, 7), pants); m.position.y = -0.31; l.add(m); }
+    const f = mk(new THREE.BoxGeometry(0.13, 0.07, 0.23), PROTO.on ? MM(L.shoes || 0x3a2a20) : skin); f.position.set(0, -0.6, 0.05); l.add(f);
+  });
+  const torso = new THREE.Group(); hips.add(torso); if (PROTO.on) torso.scale.set(W, B.h, W);
+  { const b = mk(new THREE.CylinderGeometry(0.2, 0.17, 0.62, 9), shirt); b.position.y = 0.31; torso.add(b);
+    if (PROTO.on && B.belly) { const bl = mk(new THREE.SphereGeometry(0.19, 10, 8), shirt); bl.scale.set(1, 0.9, 0.9); bl.position.set(0, 0.2, 0.06); torso.add(bl); }
+    if (PROTO.on && bottom === 'skirt') { const sk = mk(new THREE.CylinderGeometry(0.19, 0.3, 0.36, 10), pants); sk.position.y = -0.1; torso.add(sk); }
+    if (PROTO.on && top === 'jacket') { const sf = mk(new THREE.BoxGeometry(0.12, 0.55, 0.02), MM(0xf4f1ea)); sf.position.set(0, 0.32, 0.185); torso.add(sf); }
+    if (PROTO.on && L.acc === 'tie') { const t = mk(new THREE.BoxGeometry(0.06, 0.34, 0.02), MM(0xb3242a)); t.position.set(0, 0.38, 0.2); torso.add(t); }
+    if (PROTO.on && L.acc === 'necklace') { const n = mk(new THREE.TorusGeometry(0.15, 0.015, 5, 14), MM(0xe5c04a)); n.rotation.x = Math.PI / 2 - 0.3; n.position.set(0, 0.58, 0.03); torso.add(n); }
+    if (PROTO.on && L.acc === 'scarf') { const n = mk(new THREE.TorusGeometry(0.14, 0.05, 6, 12), MM(L.accColor || 0xd2483a)); n.rotation.x = Math.PI / 2; n.position.set(0, 0.6, 0); torso.add(n); }
+    if (PROTO.on && L.acc === 'backpack') { const n = mk(new THREE.BoxGeometry(0.3, 0.36, 0.16), MM(L.accColor || 0x3a6a4a)); n.position.set(0, 0.36, -0.24); torso.add(n); } }
+  const head = new THREE.Group(); head.position.y = PROTO.on ? 0.92 : 0.84; torso.add(head); if (PROTO.on) head.scale.set(HEAD_SCALE / W, HEAD_SCALE / B.h, HEAD_SCALE / W);
+  let face = null;
+  { const h = mk(new THREE.SphereGeometry(0.19, 14, 12), skin); head.add(h);
+    const hs = PROTO.on ? (L.hair || 'short') : (o.longHair ? 'long' : 'short');
+    const cap = (r = 0.2, th = Math.PI / 2.2) => { const c = mk(new THREE.SphereGeometry(r, 12, 6, 0, Math.PI * 2, 0, th), hairM); c.position.y = 0.02; c.rotation.x = -0.25; head.add(c); return c; };
+    if (hs !== 'bald' && hs !== 'mohawk') cap();
+    if (hs === 'long') { const lh = mk(new THREE.CylinderGeometry(0.15, 0.17, 0.3, 10), hairM); lh.scale.z = 0.7; lh.position.set(0, -0.08, -0.08); head.add(lh); }
+    if (hs === 'bun') { const bn = mk(new THREE.SphereGeometry(0.08, 8, 6), hairM); bn.position.set(0, 0.17, -0.12); head.add(bn); }
+    if (hs === 'ponytail') { const pt = mk(new THREE.CylinderGeometry(0.05, 0.03, 0.28, 6), hairM); pt.position.set(0, -0.02, -0.22); pt.rotation.x = 0.5; head.add(pt); }
+    if (hs === 'curly') [[0, 0.17, 0], [0.11, 0.13, 0.03], [-0.11, 0.13, 0.03], [0.08, 0.14, -0.1], [-0.08, 0.14, -0.1], [0, 0.12, -0.15], [0.15, 0.04, -0.05], [-0.15, 0.04, -0.05]].forEach(([x, y, z]) => { const c = mk(new THREE.SphereGeometry(0.075, 7, 5), hairM); c.position.set(x, y, z); head.add(c); });
+    if (hs === 'mohawk') { const mh = mk(new THREE.BoxGeometry(0.05, 0.12, 0.3), hairM); mh.position.set(0, 0.2, -0.02); head.add(mh); }
+    if (PROTO.on) {
+      const hatC = MM(L.hatColor || 0x2f5d8a);
+      if (L.hat === 'cap') { const c = mk(new THREE.SphereGeometry(0.205, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2.3), hatC); c.position.y = 0.03; head.add(c); const v = mk(new THREE.BoxGeometry(0.22, 0.02, 0.14), hatC); v.position.set(0, 0.07, 0.2); head.add(v); }
+      if (L.hat === 'straw') { const br = mk(new THREE.CylinderGeometry(0.36, 0.36, 0.025, 16), MM(0xe2c77a)); br.position.y = 0.1; head.add(br); const cr = mk(new THREE.CylinderGeometry(0.15, 0.18, 0.15, 12), MM(0xe2c77a)); cr.position.y = 0.18; head.add(cr); const bd = mk(new THREE.CylinderGeometry(0.182, 0.182, 0.04, 12), MM(0x9a3a2a)); bd.position.y = 0.12; head.add(bd); }
+      if (L.hat === 'beanie') { const c = mk(new THREE.SphereGeometry(0.21, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), hatC); c.position.y = 0.04; head.add(c); const pm = mk(new THREE.SphereGeometry(0.05, 6, 5), hatC); pm.position.y = 0.26; head.add(pm); }
+      if (L.hat === 'bandana') { const c = mk(new THREE.CylinderGeometry(0.2, 0.2, 0.07, 12), hatC); c.position.y = 0.08; head.add(c); }
+      if (L.hat === 'foil') { const c = mk(new THREE.ConeGeometry(0.15, 0.24, 6), new THREE.MeshPhongMaterial({ color: 0xd8dde2, shininess: 120, specular: 0xffffff, flatShading: true })); c.position.y = 0.24; head.add(c); }
+      if (L.glasses) { const gm = MM(0x151515); [-0.075, 0.075].forEach((x) => { const r = mk(new THREE.TorusGeometry(0.048, 0.01, 5, 12), gm, false); r.position.set(x, 0.035, 0.19); head.add(r); }); const br = mk(new THREE.BoxGeometry(0.05, 0.01, 0.01), gm, false); br.position.set(0, 0.04, 0.2); head.add(br); }
+      const cv = document.createElement('canvas'); cv.width = cv.height = FACE_PX; const tex = new THREE.CanvasTexture(cv);
+      const fp = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })); fp.position.set(0, 0.005, 0.205); fp.rotation.x = -0.15; head.add(fp); // just in front of the head sphere (radius 0.19), tipped up toward the usual camera // just in front of the head sphere (radius 0.19)
+      face = { ctx: cv.getContext('2d'), tex, mesh: fp };
+    } else [-0.07, 0.07].forEach((x) => { const e = mesh(new THREE.SphereGeometry(0.025, 5, 4), M(0x222222), false); e.position.set(x, 0.03, 0.17); head.add(e); }); }
+  const beard = mk(new THREE.ConeGeometry(0.14, 0.2, 7), hairM); beard.rotation.x = Math.PI; beard.position.set(0, -0.12, 0.09); head.add(beard); beard.visible = !!o.beard;
   const armL = new THREE.Group(), armR = new THREE.Group(); armL.position.set(-0.27, 0.56, 0); armR.position.set(0.27, 0.56, 0); torso.add(armL, armR);
-  [armL, armR].forEach((a) => { const m = mesh(new THREE.CylinderGeometry(0.06, 0.055, 0.56, 6), shirt); m.position.y = -0.28; a.add(m); const hnd = mesh(new THREE.SphereGeometry(0.06, 6, 5), skin); hnd.position.y = -0.58; a.add(hnd); });
+  [armL, armR].forEach((a) => {
+    if (top === 'tank' || top === 'tshirt') { if (top === 'tshirt') { const sl = mk(new THREE.CylinderGeometry(0.075, 0.07, 0.2, 7), shirt); sl.position.y = -0.1; a.add(sl); } const lo = mk(new THREE.CylinderGeometry(0.058, 0.052, top === 'tank' ? 0.56 : 0.38, 7), skin); lo.position.y = top === 'tank' ? -0.28 : -0.38; a.add(lo); }
+    else { const m = mk(new THREE.CylinderGeometry(0.065, 0.058, 0.56, 7), shirt); m.position.y = -0.28; a.add(m); }
+    const hnd = mk(new THREE.SphereGeometry(0.07, 7, 6), skin); hnd.position.y = -0.58; a.add(hnd);
+  });
+  /* non-human bodies (an alien, a robot, a creature): skin of any colour, more heads, legs and arms, antennae, a tail */
+  const extraLegs = [], extraArms = [], extraHeads = [];
+  if (PROTO.on && L.body) {
+    const nb = L.body; const nLegs = Math.max(1, Math.min(6, nb.legs || 2)), nArms = Math.max(0, Math.min(6, nb.arms == null ? 2 : nb.arms)), nHeads = Math.max(1, Math.min(4, nb.heads || 1));
+    if (nLegs === 1) { legL.position.x = 0; legR.visible = false; }
+    if (nLegs >= 3) { legL.position.x = -0.18 * W; legR.position.x = 0.18 * W; }
+    for (let i = 2; i < nLegs; i++) { const lg = legL.clone(); lg.position.set(nLegs === 3 ? 0 : (i % 2 ? 1 : -1) * 0.07 * (i - 1), 0, nLegs === 3 ? 0.02 : -0.12 * (i - 1)); hips.add(lg); extraLegs.push(lg); }
+    if (nArms < 2) { armR.visible = nArms > 0; armL.visible = false; }
+    for (let i = 2; i < nArms; i++) { const ar = (i % 2 ? armR : armL).clone(); ar.position.y = 0.56 - 0.16 * Math.ceil((i - 1) / 2); torso.add(ar); extraArms.push(ar); }
+    if (nHeads > 1) { head.position.x = -0.17 * (nHeads - 1) / 2 * 1.4; for (let i = 1; i < nHeads; i++) { const hd = head.clone(); hd.position.x = head.position.x + i * 0.34; torso.add(hd); extraHeads.push(hd); } }
+    const hm = MM(nb.detail || o.skin || 0x3a6ad8);
+    if (nb.antennae) [head, ...extraHeads].forEach((h) => [-0.08, 0.08].forEach((x) => { const st = mk(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 5), hm); st.position.set(x, 0.27, 0); st.rotation.z = x * -3; h.add(st); const tip = mk(new THREE.SphereGeometry(0.04, 7, 6), hm); tip.position.set(x * 1.8, 0.38, 0); h.add(tip); }));
+    if (nb.tail) { const tl = mk(new THREE.CylinderGeometry(0.05, 0.015, 0.7, 6), hm); tl.position.set(0, 0.0, -0.3); tl.rotation.x = -1.0; hips.add(tl); }
+    if (nb.height) root.userData.heightScale = Math.max(0.5, Math.min(2.5, nb.height));
+  }
   const handR = new THREE.Object3D(); handR.position.y = -0.58; armR.add(handR);
   const axe = makeAxe(); axe.rotation.x = Math.PI / 2; axe.position.set(0, 0, 0.05); axe.scale.setScalar(0.9); handR.add(axe);
   const rod = makeRod(); rod.rotation.x = 1.95; handR.add(rod); // with the fishing arm (-1.0) the rod leans ~50° forward, toward the water
@@ -458,9 +701,9 @@ function makePerson(o) {
   const spear = makeSpear(); spear.rotation.x = Math.PI / 2 - 0.3; handR.add(spear);
   const book = new THREE.Group(); { const b = mesh(new THREE.BoxGeometry(0.28, 0.02, 0.2), M(0x6d3b1f)); book.add(b); const pg = mesh(new THREE.BoxGeometry(0.26, 0.025, 0.18), M(0xfbf6e6)); pg.position.y = 0.005; book.add(pg); }
   book.position.set(0, 0.42, 0.38); torso.add(book);
-  root.scale.setScalar(o.scale || 1.35);
+  root.scale.setScalar(o.scale || 1.35); if (root.userData.heightScale) root.scale.y *= root.userData.heightScale;
   scene.add(root);
-  return { root, pose, hips, torso, head, legL, legR, armL, armR, axe, rod, spear, book, beard, shirtMat: shirt, skinMat: skin };
+  return { root, pose, hips, torso, head, legL, legR, armL, armR, axe, rod, spear, book, beard, shirtMat: shirt, skinMat: skin, face, eyes: L.body && L.body.eyes ? Math.max(1, Math.min(3, L.body.eyes)) : 2, blinkAt: performance.now() + Math.random() * 4000, extraLegs, extraArms, extraHeads };
 }
 function posePerson(P, anim, ph) {
   const { pose, hips, torso, head, legL, legR, armL, armR } = P;
@@ -478,7 +721,7 @@ function posePerson(P, anim, ph) {
     case 'fish': sit(); P.rod.visible = true; armR.rotation.x = -1.0 + Math.sin(ph * 1.5) * 0.05; armL.rotation.x = -0.9; break;
     case 'spear': P.spear.visible = true; armR.rotation.x = -2.2 + Math.max(0, Math.sin(ph * 4)) * 1.4; torso.rotation.x = 0.3; break;
     case 'chop': P.axe.visible = true; armR.rotation.x = -1.6 - Math.sin(ph * 7) * 1.0; armL.rotation.x = -0.4; torso.rotation.x = 0.1 + Math.max(0, Math.sin(ph * 7)) * 0.15; break;
-    case 'reach': legL.rotation.x = 0; pose.position.y = 0.05 + Math.abs(Math.sin(ph * 2)) * 0.05; armL.rotation.x = -2.9; armR.rotation.x = -2.6 + Math.sin(ph * 5) * 0.25; head.rotation.x = -0.5; P.axe.visible = true; break;
+    case 'reach': legL.rotation.x = 0; pose.position.y = 0.05 + Math.abs(Math.sin(ph * 2)) * 0.05; armL.rotation.x = -2.9; armR.rotation.x = -2.6 + Math.sin(ph * 5) * 0.25; head.rotation.x = -0.5; break; // bare hands: an axe held up read as a flag
     case 'chopLow': P.axe.visible = true; torso.rotation.x = 0.55 + Math.max(0, Math.sin(ph * 6)) * 0.25; armR.rotation.x = -2.4 + (Math.sin(ph * 6) + 1) * 1.1; armL.rotation.x = -1.2 + (Math.sin(ph * 6) + 1) * 0.4; legL.rotation.x = -0.25; legR.rotation.x = 0.25; break;
     case 'build': kneel(); torso.rotation.x = 0.45; armR.rotation.x = -1.8 + Math.abs(Math.sin(ph * 7)) * 0.9; armL.rotation.x = -1.0; P.axe.visible = true; break;
     case 'carve': armR.rotation.x = -1.5 + Math.sin(ph * 9) * 0.12; armR.rotation.z = 0.2; armL.rotation.x = -1.3; torso.rotation.x = 0.1; break;
@@ -511,13 +754,17 @@ function posePerson(P, anim, ph) {
     case 'think': armR.rotation.x = -2.0; armR.rotation.z = 0.5; head.rotation.x = 0.15; break;
     default: torso.rotation.x = Math.sin(ph * 2) * 0.02; head.rotation.y = Math.sin(ph * 0.8) * 0.3;
   }
+  // extra limbs and heads of non-human bodies follow the main ones (alternating, so a third leg steps with the gait)
+  if (P.extraLegs) P.extraLegs.forEach((l, i) => { l.rotation.copy((i % 2 ? legR : legL).rotation); l.rotation.x *= -1; });
+  if (P.extraArms) P.extraArms.forEach((a, i) => { a.rotation.copy((i % 2 ? armR : armL).rotation); a.rotation.x *= -0.7; });
+  if (P.extraHeads) P.extraHeads.forEach((h, i) => { h.rotation.copy(head.rotation); h.rotation.y += (i % 2 ? -0.35 : 0.35); });
 }
 
 window.SC = {
   THREE, scene, camera, controls, renderer, hemi, sun, moon, groundH, at, LOC, M, mesh,
-  updateSea, seaMat, bakeMerge, bigX, extraPalms, palms, palmA, palmB, palmC, springC, crate, crateAxe, crateRod, crateSpear,
+  updateSea, seaMat, glowSparks, bakeMerge, bigX, extraPalms, palms, palmA, palmB, palmC, springC, crate, crateAxe, crateRod, crateSpear,
   campFire, fireC, woodLogs, hillPile, bonfire, smoke, smokePuffs, shelter, shL, bed, raft, raftLogs, sosStones,
   bushes, pond, ball, ballMatPlain, ballMatFace, ship, stars, clouds, rain, rainGeo, RAIN_N, gulls, pelican, pelicanPerch, dolphins,
-  dog, crabs, shark, bottle, makeLabel, makeSandText, makeCustomObject, makeGrave, makePerson, posePerson,
+  dog, crabs, shark, bottle, makeLabel, makeSandText, makeCustomObject, PROTO, setFace, makeEffect, updateEffect, settleEffect, removeEffect, setWetness, animateBug, isBugName, makeGrave, makePerson, posePerson,
 };
 })();

@@ -140,6 +140,17 @@ $('follow').onclick = () => setFollow(!ui.follow);
 ui.names = (() => { try { return localStorage.getItem('isola-names') !== '0'; } catch (e) { return true; } })();
 function setNames(v) { ui.names = v; try { localStorage.setItem('isola-names', v ? '1' : '0'); } catch (e) {} document.body.classList.toggle('noNames', !v); $('namesBtn').classList.toggle('on', v); $('namesBtn').title = v ? 'Nascondi le etichette dei nomi sulla mappa (tasto L)' : 'Mostra le etichette dei nomi sulla mappa (tasto L)'; }
 $('labelsBtn').onclick = () => { ui.labels = !ui.labels; $('labelsBtn').classList.toggle('on', ui.labels); };
+/* new character style: switching rebuilds every person (the choice is remembered on this device) */
+try { const st = localStorage.getItem('isola-stile'); if (st === 'vecchio') SC.PROTO.on = false; } catch (e) { /* storage off: keep the new style */ }
+$('styleBtn').classList.toggle('on', SC.PROTO.on); $('styleBtn').textContent = SC.PROTO.on ? '🎨 Stile nuovo' : '🎨 Stile di prima';
+const mindSync = () => { const haiku = !!(ENG.G && ENG.G.mindModel === 'haiku'); $('mindBtn').textContent = haiku ? '🧠 Mente: Haiku' : '🧠 Mente: Sonnet'; };
+$('mindBtn').onclick = () => { if (!ENG.G) return; ENG.G.mindModel = ENG.G.mindModel === 'haiku' ? 'sonnet' : 'haiku'; mindSync(); const t = $('toast'); t.textContent = ENG.G.mindModel === 'haiku' ? 'I personaggi ora pensano con Claude Haiku: più leggero, consuma meno.' : 'I personaggi ora pensano con Claude Sonnet: più profondo, consuma di più.'; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 5000); };
+const fateSync = () => { const on = !!(ENG.G && ENG.G.world && ENG.G.world.forceFate); $('fateBtn').classList.toggle('on', on); $('fateBtn').textContent = on ? '⚡ Il destino vince' : '⚖ Realismo'; };
+$('fateBtn').onclick = () => { if (!ENG.G || !ENG.G.world) return; ENG.G.world.forceFate = !ENG.G.world.forceFate; fateSync(); };
+setInterval(() => { fateSync(); mindSync(); }, 2000); // the switch belongs to the game: it follows the game that is loaded
+$('styleBtn').onclick = () => { SC.PROTO.on = !SC.PROTO.on; try { localStorage.setItem('isola-stile', SC.PROTO.on ? 'nuovo' : 'vecchio'); } catch (e) { /* not remembered */ }
+  $('styleBtn').classList.toggle('on', SC.PROTO.on); $('styleBtn').textContent = SC.PROTO.on ? '🎨 Stile nuovo' : '🎨 Stile di prima';
+  Object.keys(meshes).forEach((k) => { SC.scene.remove(meshes[k].root); delete meshes[k]; }); };
 $('namesBtn').onclick = () => setNames(!ui.names); setNames(ui.names);
 const THINK_MODES = { pausa: ['🧠⏸', 'Mentre qualcuno pensa il tempo si ferma (tutti aspettano). Clic: rallenta a 1×'], lento: ['🧠🐢', 'Mentre qualcuno pensa il tempo scorre a 1× (chi pensa resta fermo, gli altri vanno avanti). Clic: scorre a velocità piena'], scorre: ['🧠▶', 'Mentre qualcuno pensa il tempo scorre alla velocità scelta (chi pensa resta fermo, gli altri vanno avanti). Clic: si ferma'] };
 function thinkBtnSync() { const b = $('thinkBtn'); if (!b) return; const m = ENG.G ? ENG.thinkMode() : 'pausa'; const [t, ti] = THINK_MODES[m]; if (b.textContent !== t) b.textContent = t; b.title = ti; }
@@ -241,7 +252,7 @@ const RTS = (() => {
   function setClassic(on) { classic = on; cam = on ? ortho : persp; SC.camera = cam; if (on) { st.tYaw = Math.round((st.tYaw - Math.PI / 4) / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; } }
   SC.controls.enabled = false;
   const maxDist = 20 + 30 * Math.max(0.8, ISL.span), minDist = 3.5;
-  const st = { focus: new THREE.Vector3(0, 0.5, 2), tFocus: new THREE.Vector3(0, 0.5, 2), yaw: 0.64, tYaw: 0.64, dist: maxDist * 0.7, tDist: maxDist * 0.7, spd: 8, pausedUntil: 0 };
+  const st = { focus: new THREE.Vector3(0, 0.5, 2), tFocus: new THREE.Vector3(0, 0.5, 2), yaw: 0.64, tYaw: 0.64, dist: maxDist * 0.7, tDist: maxDist * 0.7, spd: 8, pausedUntil: 0, fog: { near: 60, far: 160, back: 40 } };
   const coast = (x, z) => ISL.R(Math.atan2(z, x));
   const clampXZ = (v) => { const r = Math.hypot(v.x, v.z); const lim = coast(v.x, v.z) + 6; if (r > lim) { v.x *= lim / r; v.z *= lim / r; } return v; };
   const pitchFor = (d) => (classic ? ISO_PITCH : 0.62 + 0.4 * Math.max(0, Math.min(1, (d - minDist) / (maxDist - minDist))));
@@ -322,12 +333,13 @@ const RTS = (() => {
     cam.position.set(st.focus.x + Math.sin(st.yaw) * Math.cos(pt) * back, st.focus.y + Math.sin(pt) * back, st.focus.z + Math.cos(st.yaw) * Math.cos(pt) * back);
     if (!classic) { const gmin = Math.max(0, SC.groundH(cam.position.x, cam.position.z)) + 1.2; if (cam.position.y < gmin) cam.position.y = gmin; }
     cam.lookAt(st.focus); if (classic) sizeOrtho();
-    if (SC.scene.fog) { if (classic) { SC.scene.fog.near = back + st.dist * 2; SC.scene.fog.far = back + st.dist * 6; } else { SC.scene.fog.near = Math.max(40, st.dist * 1.4); SC.scene.fog.far = Math.max(140, st.dist * 4); } }
+    /* fog range depends on how far the camera sits from what it looks at; weather only scales it (see the sky block), never replaces it */
+    if (classic) { st.fog.near = back + st.dist * 2; st.fog.far = back + st.dist * 6; } else { st.fog.near = Math.max(40, st.dist * 1.4); st.fog.far = Math.max(140, st.dist * 4); } st.fog.back = back;
   }
   function nearestPlace(x, z) { let best = null, bd = 3.2; Object.entries(ENG.PLACES).forEach(([k, p]) => { if (!p.loc) return; const d = Math.hypot(p.loc[0] - x, p.loc[1] - z); if (d < bd) { bd = d; best = k; } }); return best; }
   // world point seen at the 4 screen corners (for the minimap viewport)
   function corners() { return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => { const p = ground(x, y); if (p) return p; const d = new THREE.Vector3(); ray.setFromCamera({ x, y }, cam); return st.focus.clone().add(ray.ray.direction.setY(0).normalize().multiplyScalar(maxDist)); }); }
-  return { setClassic, get classic() { return classic; }, get focus() { return st.focus; }, get dist() { return st.dist; }, get yaw() { return st.yaw; }, maxDist, update, aim, flyTo, centerOn, overview, intro, inView, corners, coast,
+  return { setClassic, get classic() { return classic; }, get focus() { return st.focus; }, get dist() { return st.dist; }, get yaw() { return st.yaw; }, get fogRange() { return st.fog; }, maxDist, update, aim, flyTo, centerOn, overview, intro, inView, corners, coast,
     followPaused: () => performance.now() < st.pausedUntil, islandCenter: () => ({ x: 0, z: 0 }) };
 })();
 window.RTS = RTS;
@@ -577,7 +589,7 @@ function updateUnitBar(G) {
     el.classList.remove('fresh'); void el.offsetWidth; el.classList.add('fresh');
     setText($('mbRsn'), t && t.reasoning ? '🔧 ' + t.reasoning : '');
   }
-  setText($('mbMeta'), G.ended ? '🏁 ' + G.ended : !a.alive ? '✝ morto' : t ? `G${t.day} ${fmtH(t.h)}${t.emotion ? ' · ' + t.emotion : ''} · umore ${Math.round(t.umore)}` : '');
+  setText($('mbMeta'), G.ended ? '🏁 ' + G.ended : !a.alive ? deathLine(a) : t ? `G${t.day} ${fmtH(t.h)}${t.emotion ? ' · ' + t.emotion : ''} · umore ${Math.round(t.umore)}` : '');
   const say = a.alive && a.bubble && a.bubble.kind === 'speech' && a.bubble.until > performance.now() ? a.bubble.text : '';
   if (say !== mbSayKey) { mbSayKey = say; setText($('mbSay'), say ? `💬 ${a.bubble.to ? '→ ' + a.bubble.to + ' ' : ''}«${say}»` : ''); }
   const now = performance.now(); if (now - offCheck > 500) { offCheck = now; const P = meshes[a.id]; $('offBadge').hidden = !(P && P.root.visible && a.alive && !RTS.inView(P.root.position.clone().add(new THREE.Vector3(0, 1, 0)))); }
@@ -710,10 +722,60 @@ const FATE = (() => {
     ['🍾', 'Messaggio in bottiglia', 'Un foglio arrotolato luccica sulla battigia', [{ tipo: 'effetto', cosa: 'bottiglia' }]],
     ['🪵', 'Legname dal naufragio', 'Tavole e tronchi portati a riva', [{ tipo: 'effetto', cosa: 'legna_mare' }]],
     ['🍌', 'Stagione dei frutti', 'Frutta matura e noci cadute ovunque', [{ tipo: 'effetto', cosa: 'frutta' }]],
+    /* cards whose fourth field is text are played through the god-mode interpreter, so they get drawn, staged and acted out */
+    ['🐗', 'Il cinghiale', 'Un cinghiale affamato gira intorno al campo', 'Un cinghiale grosso e affamato esce dalla boscaglia e gira intorno al campo cercando cibo; se lo provocano carica.'],
+    ['🐐', 'Capre sulla collina', 'Tre capre selvatiche: latte o carne?', 'Tre capre selvatiche compaiono sulla collina: si possono avvicinare con pazienza, mungere o cacciare.'],
+    ['🦜', 'Il pappagallo chiacchierone', 'Ripete le frasi che sente, anche quelle segrete', 'Arriva un pappagallo verde che si posa sul campo e ripete ad alta voce frasi che ha sentito dire ai naufraghi, anche quelle dette in segreto.'],
+    ['🐍', 'Serpente nella dispensa', 'Qualcosa si muove tra le provviste', 'Un serpente si è infilato vicino alle provviste del campo e sibila a chi si avvicina.'],
+    ['🐒', 'Scimmie ladre', 'Rubano oggetti e scappano sugli alberi', 'Un gruppo di scimmie dispettose arriva al campo, ruba un oggetto a caso e scappa sugli alberi.'],
+    ['🦀', 'Invasione di granchi', 'Centinaia di granchi attraversano la spiaggia', 'Centinaia di granchi rossi attraversano la spiaggia tutti insieme verso il mare: si possono raccogliere ma pizzicano.'],
+    ['🐢', 'Le tartarughe', 'Depongono le uova sulla spiaggia stanotte', 'Due grandi tartarughe marine escono dal mare e depongono le uova sulla spiaggia: si possono proteggere o prendere le uova.'],
+    ['🦈', 'Pinna vicino a riva', 'Uno squalo pattuglia la laguna', 'Uno squalo pattuglia vicino a riva per tutto il giorno: fare il bagno o pescare in acqua è pericoloso.'],
+    ['🐝', 'Un alveare', 'Miele dolcissimo, api arrabbiate', 'Su un albero della foresta c\'è un alveare pieno di miele; le api pungono chi lo prende senza fumo.'],
+    ['🦟', 'Nuvola di zanzare', 'Al tramonto nessuno trova pace', 'Al tramonto una nuvola di zanzare invade il campo per qualche ora: punture, prurito e nervi a fior di pelle.'],
+    ['🌋', 'La terra trema', 'Una scossa fa crollare qualcosa', 'Una scossa di terremoto scuote l\'isola per qualche secondo: crolla qualcosa al campo e si apre una crepa nella collina.'],
+    ['🌊', 'Mareggiata', 'Il mare si prende parte della spiaggia', 'Una mareggiata violenta porta via dalla spiaggia ciò che è vicino all\'acqua e lascia a riva alghe, conchiglie e rottami.'],
+    ['🌫', 'Nebbia fitta', 'Non si vede a tre passi', 'Una nebbia fittissima avvolge l\'isola per sei ore: non si vede a tre passi e i rumori sembrano vicini.'],
+    ['⚡', 'Fulmine sull\'albero', 'Un albero prende fuoco: fuoco gratis o pericolo?', 'Un fulmine colpisce un albero vicino al campo, che prende fuoco: si può prendere la brace o rischiare l\'incendio.'],
+    ['🌈', 'Doppio arcobaleno', 'Un momento di bellezza inattesa', 'Dopo un breve acquazzone compare un doppio arcobaleno enorme sopra il mare.'],
+    ['🌑', 'Eclissi', 'Il sole sparisce a mezzogiorno', 'A mezzogiorno il sole viene coperto da un\'eclissi per venti minuti: buio improvviso, uccelli in silenzio.'],
+    ['✨', 'Mare luminoso', 'Di notte le onde brillano di azzurro', [{ tipo: 'mare_luminoso', notti: 1 }]],
+    ['🗝', 'La chiave misteriosa', 'Una chiave arrugginita con un numero inciso', 'Sulla spiaggia compare una vecchia chiave di ferro arrugginita con inciso il numero 7.'],
+    ['🗺', 'Mappa strappata', 'Metà di una mappa con una croce', 'In una crepa tra gli scogli c\'è metà di una mappa disegnata a mano con una croce rossa vicino alla collina.'],
+    ['⛺', 'Accampamento abbandonato', 'Qualcuno è stato qui prima di voi', 'Nella foresta compaiono i resti di un vecchio accampamento: una tenda strappata, una pentola e un diario quasi illeggibile.'],
+    ['📻', 'Voce alla radio', 'Una trasmissione disturbata, per pochi secondi', 'Da una vecchia radio arrivata a riva esce per pochi secondi una voce disturbata che parla di ricerche in corso.'],
+    ['🎁', 'Valigia a riva', 'Vestiti, un libro e qualcosa di strano', 'Le onde portano una valigia: dentro ci sono vestiti asciutti, un libro e un oggetto strano che nessuno sa a cosa serva.'],
+    ['🔪', 'Coltello sparito', 'Un attrezzo manca: chi l\'ha preso?', 'Un attrezzo del campo sparisce durante la notte senza che nessuno l\'abbia visto: tutti si guardano con sospetto.'],
+    ['🍖', 'Provviste marce', 'Parte del cibo conservato va a male', 'Una parte del cibo conservato al campo va a male nella notte: puzza, mosche e meno cibo per tutti.'],
+    ['💧', 'La sorgente si intorbida', 'L\'acqua è torbida per un giorno', 'La sorgente si intorbida per un giorno intero: berla senza bollirla può far star male.'],
+    ['🥥', 'Noce sulla testa', 'Un incidente da palma, buffo ma doloroso', 'Una noce di cocco cade in testa a uno dei naufraghi: bernoccolo, mal di testa e risate degli altri.'],
+    ['🎶', 'Musica dal mare', 'Una melodia lontana nella notte', 'Nella notte arriva dal mare una melodia lontana che dura pochi minuti e poi sparisce.'],
+    ['👣', 'Impronte sconosciute', 'Orme che non sono di nessuno', 'All\'alba sulla sabbia ci sono impronte di piedi nudi che non sono di nessuno dei naufraghi e finiscono nel mare.'],
+    ['🪦', 'Una vecchia tomba', 'Una croce di legno con un nome inciso', 'Nella boscaglia compare una vecchia tomba con una croce di legno e un nome inciso, mezzo cancellato.'],
+    ['🛟', 'Salvagente con un nome', 'Il nome di una nave che nessuno conosce', 'A riva arriva un salvagente arancione con scritto il nome di una nave che nessuno conosce.'],
+    ['🎈', 'Palloncino con biglietto', 'Un messaggio da molto lontano', 'Un palloncino sgonfio cade sull\'isola con un biglietto legato: un bambino lontano chiede di diventare suo amico.'],
+    ['🧪', 'Bacche strane', 'Chi le mangia vede cose curiose', 'In foresta crescono bacche viola mai viste: chi le mangia ride senza motivo e vede colori strani per qualche ora.'],
+    ['🗣', 'Un pettegolezzo', 'Qualcuno sente una frase che non doveva', 'Uno dei naufraghi sente per caso una frase detta di lui alle sue spalle, e non è un complimento.'],
+    ['🤝', 'Notte di confidenze', 'Il fuoco scioglie le lingue', 'Stasera intorno al fuoco l\'atmosfera è calda e tutti si sentono spinti a raccontare un segreto del proprio passato.'],
+    ['⚖', 'La lite delle razioni', 'Chi ha mangiato più del dovuto?', 'Qualcuno nota che le scorte comuni sono calate più del previsto e accusa un altro di averne mangiato di nascosto.'],
+    ['🏆', 'La sfida', 'Una gara che nessuno vuole perdere', 'Uno dei naufraghi lancia una sfida agli altri: una gara di nuoto, pesca o costruzione, con un premio in palio.'],
+    ['💘', 'Colpo di fulmine', 'Uno sguardo diverso dal solito', 'Due naufraghi si accorgono all\'improvviso di trovarsi molto simpatici e cercano scuse per stare insieme.'],
+    ['😱', 'Incubo condiviso', 'Due persone hanno sognato la stessa cosa', 'Al risveglio due naufraghi scoprono di aver fatto lo stesso identico incubo, e la cosa li inquieta.'],
+    ['🛸', 'Luci nel cielo', 'Tre luci immobili sopra il mare', 'Stanotte tre luci immobili restano sospese sopra il mare per mezz\'ora, poi spariscono tutte insieme.'],
+    ['🍀', 'Giornata fortunata', 'Tutto riesce, stranamente', 'Oggi l\'isola è generosa: la pesca va benissimo, la frutta è matura e il tempo è perfetto.'],
   ];
   const STRANGERS = [['Ivo', 'm', 47, 'pescatore taciturno e diffidente, conosce il mare'], ['Nadia', 'f', 34, 'medico, energica, abituata a comandare'], ['Tommaso', 'm', 23, 'studente impulsivo, ottimista, poco pratico'], ['Rosa', 'f', 61, 'ex maestra, calma, molto religiosa'], ['Samir', 'm', 39, 'meccanico, ingegnoso, sospettoso con chi non conosce']];
   let shownDay = 0;
-  function draw() { const pool = DECK.slice(); const out = []; while (out.length < 3) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); return out; }
+  /** Days a card stays out of the deal after it was shown, so mornings do not repeat. */
+  const CARD_REST_DAYS = 6;
+  /** Deals 3 cards: none shown in the last CARD_REST_DAYS days, at most one classic card, the rest from the wider deck. */
+  function draw() { const W = ENG.G.world; const seen = W.cardsSeen || (W.cardsSeen = {}); const day = ENG.G.day;
+    const fresh = DECK.filter((c) => !(seen[c[1]] && day - seen[c[1]] < CARD_REST_DAYS)); const pool = fresh.length >= 3 ? fresh : DECK.slice();
+    const take = (list) => list.splice(Math.floor(Math.random() * list.length), 1)[0];
+    const classic = pool.filter((c) => typeof c[3] !== 'string'), story = pool.filter((c) => typeof c[3] === 'string'); const out = [];
+    if (classic.length && Math.random() < 0.7) out.push(take(classic));
+    while (out.length < 3 && (story.length || classic.length)) out.push(take(story.length ? story : classic));
+    out.forEach((c) => { seen[c[1]] = day; }); return out; }
   function show() {
     const G = ENG.G; const cards = draw(); const el = $('cardsCard');
     el.innerHTML = `<h3>🃏 Carte del destino — giorno ${G.day}</h3><div class="legend">Puoi giocarne una sola, oppure lasciare che la giornata faccia il suo corso. Il naufrago non sa nulla delle carte.</div><div class="fcards">${cards.map((c, i) => `<button class="fcard" data-i="${i}"><div class="ic">${c[0]}</div><b>${c[1]}</b><span>${c[2]}</span></button>`).join('')}</div><div class="row" style="justify-content:flex-end"><button id="cardsPass">Nessuna, oggi lascio fare al caso</button></div>`;
@@ -721,13 +783,15 @@ const FATE = (() => {
   }
   $('cardsCard').addEventListener('click', (e) => { const el = $('cardsCard'); if (e.target.id === 'cardsPass') { el.hidden = true; return; } const b = e.target.closest('.fcard'); if (!b) return; const c = el._cards[+b.dataset.i];
     let ops = c[3]; if (!ops) { const used = new Set(ENG.G.agents.map((x) => x.name)); const free = STRANGERS.filter((x) => !used.has(x[0])); const s2 = (free.length ? free : STRANGERS)[Math.floor(Math.random() * (free.length || STRANGERS.length))]; ops = [{ tipo: 'aggiungi_persona', nome: s2[0], sesso: s2[1], eta: s2[2], carattere: s2[3], arrivo: 'arriva stremato su una zattera di fortuna alla spiaggia' }]; }
-    const done = ENG.applyOps(ops, '🃏 ' + c[1]); el.hidden = true; const t = $('toast'); t.textContent = `🃏 ${c[1]}: ${done.join('; ') || 'fatto'}`; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 6000); refreshPanel(true); });
+    el.hidden = true; const t = $('toast'); const toast = (msg) => { t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 6000); };
+    if (typeof ops === 'string') { toast(`🃏 ${c[1]}: il destino si mette in moto…`); ENG.godText(ops).then((r) => { toast(`🃏 ${c[1]}: ${r.done.join('; ') || 'fatto'}`); refreshPanel(true); }).catch(() => toast(`🃏 ${c[1]}: non è riuscita, riprova più tardi`)); return; }
+    const done = ENG.applyOps(ops, '🃏 ' + c[1]); toast(`🃏 ${c[1]}: ${done.join('; ') || 'fatto'}`); refreshPanel(true); });
   $('cardsBtn').onclick = () => { layout.cards = !layout.cards; $('cardsBtn').classList.toggle('on', layout.cards); applyLayout(); };
   $('cardsBtn').classList.toggle('on', layout.cards);
   setInterval(() => { const G = ENG.G; if (!G || !G.running || G.ended || !layout.cards || document.body.classList.contains('inSetup')) return; const h = G.h % 24;
     if (G.day > 1 && G.day !== shownDay && h >= 6.5 && h < 10) { shownDay = G.day; if (!$('cardsCard').hidden) return; show(); } }, 1000);
   return { show };
-})();
+})(); window._FATE = FATE; // test hook
 
 /* ---------- ages of survival and observer challenges ---------- */
 const AGE_HINT = ['Fuoco acceso almeno una volta, aver mangiato, un riparo iniziato', 'Riparo completo con giaciglio, un modo per tenere acqua o un focolare, dal terzo giorno', 'Muretto o baracca riparata, e almeno due costruzioni (o un orto, o metà zattera)', 'Radio riparata o salvataggio', 'Ce l\'ha fatta'];
@@ -987,11 +1051,92 @@ function audioTick(w, rt2) {
 $('chips').onclick = (e) => { const b = e.target.closest('[data-id]'); if (!b) return; selectAgent(b.dataset.id, true); CC.show(b.dataset.id); };
 
 /* ---------- 3D sync ---------- */
-const meshes = {}; const sandMeshes = {}; const customMeshes = {}; const graveMeshes = {}; const pyreMeshes = {};
+/* ---------- how each character looks: build, skin, hair, clothes and one recognisable accessory ----------
+   Derived from the character's name, sheet and sex, the same every time (a hash picks among fitting options), so a
+   person can be told apart by silhouette alone. A sheet may later state its look; then that wins. */
+const SKINS = [0xf2d3b3, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3a21, 0xf1c27d];
+const HAIRC = [0x2a1a10, 0x4a3020, 0x7a4a24, 0xb08a4a, 0xd8b45a, 0x8a2a14, 0x1a1a1a];
+/** Height (m) at which a carried object is drawn above the carrier's feet. */
+const CARRY_HEIGHT = 1.5;
+/** Objects that by their words float (saucers, spaceships), and how high they hover in metres. */
+const HOVER_RE = /disco volante|\bufo\b|astronav|navicella|fluttu|sospes|levit|aleggi/i, HOVER_HEIGHT = 1.2;
+/** True when the drawing has parts reaching the ground (legs, a base): such a vehicle has landed and does not hover. */
+const groundCache = {};
+function standsOnGround(c) { const key = `${c.id}:${c.pv || 0}`; if (groundCache[key] != null) return groundCache[key]; const parts = Array.isArray(c.parts) ? c.parts : []; c._grounded = parts.some((q) => { const y = Array.isArray(q.p) ? Number(q.p[1]) || 0 : 0; const h = Array.isArray(q.d) ? Number(q.f === 'sfera' ? q.d[0] : q.d[1] != null ? q.d[1] : q.d[0]) || 0 : 0; return y - (q.f === 'sfera' ? h : h / 2) <= GROUND_TOUCH; }) && parts.length > 1; groundCache[key] = c._grounded; delete c._grounded; return groundCache[key]; }
+/** Height (m) under which a part counts as touching the ground. */
+const GROUND_TOUCH = 0.12;
+/** Minimum RGB distance (sum of channel differences, 0-765) between shirt and skin. */
+const SKIN_CONTRAST = 150;
+const CLOTH = [0x2f6db0, 0xd2483a, 0x3a8a5a, 0xe5a52a, 0x7a4ab0, 0x2aa3a3, 0xe06aa0, 0x55606e, 0xf4f1ea, 0x8a5a2b];
+/** Returns the shirt colour, swapped for a contrasting one when it is too close to the skin (head and body would read as one blob). */
+function contrastShirt(shirt, skin) { const hx = (v) => new THREE.Color(v == null ? 0x888888 : v).getHex(); const sk = hx(skin);
+  const near = (x) => Math.abs((x >> 16) - (sk >> 16)) + Math.abs(((x >> 8) & 255) - ((sk >> 8) & 255)) + Math.abs((x & 255) - (sk & 255)) < SKIN_CONTRAST;
+  const sh = hx(shirt); return near(sh) ? CLOTH.find((c) => !near(c)) : shirt; }
+function hashStr(t) { let h = 2166136261; for (const ch of String(t)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function lookOf(a) {
+  if (a.look) { const base = lookOf(Object.assign({}, a, { look: null })); const L2 = Object.assign({}, base); Object.keys(a.look).forEach((k) => { if (a.look[k] !== undefined) L2[k] = a.look[k]; }); return L2; } // a described look wins, derived values fill its gaps
+  const txt = `${a.name} ${a.persona || ''} ${a.role || ''}`.toLowerCase(); const h = hashStr(a.name); const pick = (arr, k) => arr[(h >>> k) % arr.length];
+  const f = a.sex === 'f'; const kid = a.kind === 'bambino' || (a.age && a.age < 14); const old = a.kind === 'anziano' || (a.age && a.age > 64);
+  const L = { build: kid ? 'small' : old ? pick(['round', 'thin'], 3) : pick(['mid', 'thin', 'round', 'broad', 'tall'], 3), skin: pick(SKINS, 5), hairColor: old ? 0xd8d8d8 : pick(HAIRC, 7),
+    hair: f ? pick(['long', 'ponytail', 'bun', 'curly', 'short'], 9) : pick(['short', 'short', 'curly', 'bald', 'mohawk'], 9), top: pick(['tshirt', 'tshirt', 'tank', 'long'], 11), bottom: f ? pick(['trousers', 'shorts', 'skirt'], 13) : pick(['trousers', 'shorts'], 13),
+    shirt: pick(CLOTH, 15), pants: pick([0x3b4a66, 0x6f6a5a, 0xc2a878, 0x2a2a2a, 0x5a6b3a], 17), hat: null, glasses: false, acc: pick([null, null, 'necklace', 'scarf', 'backpack'], 19), hatColor: pick(CLOTH, 21), accColor: pick(CLOTH, 23) };
+  if (old) { L.hat = 'straw'; L.glasses = true; if (L.hair === 'mohawk') L.hair = 'short'; }
+  if (kid) { L.hat = 'cap'; L.bottom = 'shorts'; L.top = 'tshirt'; }
+  if (/manager|avvocat|banc|dirigent|politic|notai|imprendit|business|finanz/.test(txt)) { L.top = 'jacket'; L.acc = 'tie'; L.shirt = 0x2b2f3a; L.pants = 0x2b2f3a; L.bottom = 'trousers'; }
+  if (/medic|dottor|infermier|prof|insegn|scienz|ricerc|ingegner|biolog|archeolog/.test(txt)) { L.glasses = true; if (L.top === 'tank') L.top = 'long'; }
+  if (/pescator|marinai|capitan|skipper|velist/.test(txt)) { L.hat = 'beanie'; L.top = 'tank'; L.hatColor = 0x2a3a5a; }
+  if (/surf|bagnin|influencer|ragazz|student/.test(txt)) { L.top = 'tank'; L.bottom = 'shorts'; if (!L.hat) L.hat = 'cap'; }
+  if (/complott|terrapiatt|rettilian|scie chim/.test(txt) && !/\balien[oa]\b.*(venut|arriv|pianet)/.test(txt)) { L.hat = 'foil'; } // believers get the foil cone, real aliens do not
+  if (/no.?vax/.test(txt)) { L.hat = 'bandana'; L.hatColor = 0x2a2a2a; L.acc = 'necklace'; }
+  if (/cuoc|chef/.test(txt)) { L.top = 'long'; L.shirt = 0xf4f1ea; }
+  if (/militar|soldat|guardia|poliziott/.test(txt)) { L.shirt = 0x4a5a3a; L.pants = 0x4a5a3a; L.top = 'long'; L.hat = 'cap'; L.hatColor = 0x4a5a3a; }
+  if (!L.hat && !L.glasses && !L.acc) { const m = pick(['glasses', 'necklace', 'scarf', 'cap', 'bandana'], 25); if (m === 'glasses') L.glasses = true; else if (m === 'cap' || m === 'bandana') L.hat = m; else L.acc = m; } // everyone gets one distinctive mark, not always on the head
+  return L;
+}
+/* ---------- the face follows what the person feels and does ---------- */
+function emotionOf(a, anim) {
+  if (!a.alive || anim === 'dead') return 'dead';
+  if (SC.PROTO.demo) return SC.PROTO.demo;
+  if (a.asleep || anim === 'sleep') return 'sleep';
+  const now = performance.now(); const t = a.cur ? String(a.cur.type || '') + ' ' + String(a.cur.desc || a.cur.cosa || '') : '';
+  const said = a.bubble && a.bubble.until > now ? String(a.bubble.text || '') : '';
+  if (anim === 'fists' || /attacc|litig|picchi|minacc|aggred|insult/.test(t)) return 'angry';
+  if (anim === 'run' || /scapp|fugg/.test(t) || a.stats.hp < 25) return 'scared';
+  if (anim === 'laugh' || /😂|ahah|haha/i.test(said)) return 'laugh';
+  if (anim === 'cry') return 'sad';
+  if (/scus|imbarazz|vergogn|oops|ops\b/i.test(said)) return 'embarrassed';
+  if (ENG.G.world.custom.some((c) => c.stage === 'decomposizione' && Math.hypot(c.loc[0] - a.pos[0], c.loc[1] - a.pos[1]) < 8)) return 'disgust';
+  if (said && a.bubble.kind === 'speech') return Math.sin(now / 110) > 0 ? 'talk' : 'talk2';
+  if (a.stats.umore > 68) return 'happy';
+  if (a.stats.umore < 30) return 'sad';
+  return 'neutral';
+}
+const meshes = {}; const sandMeshes = {}; const customMeshes = {}; const effectMeshes = {}; SC.peopleMeshes = meshes; // read by the browser tests
+/** Puddles: wetness gained per game hour of full rain, game hours of dry weather to dry completely. */
+const WET_PER_HOUR = 0.6, DRY_HOURS = 6;
+/** Days a beard keeps growing; beyond that it would cover the chest. */
+const BEARD_DAYS = 12; const graveMeshes = {}; const pyreMeshes = {};
 const bubbles = {};
 function personMesh(a) {
-  if (!meshes[a.id]) { const c = a.colors || {}; meshes[a.id] = SC.makePerson({ shirt: c.shirt, pants: c.pants, hair: c.hair, longHair: c.longHair, beard: c.beard, scale: c.scale || 1.35, skin: c.skin }); meshes[a.id].heading = a.heading || Math.PI; }
+  if (meshes[a.id] && meshes[a.id].lookV !== (a.lookV || 0)) { const hd = meshes[a.id].heading; SC.scene.remove(meshes[a.id].root); delete meshes[a.id]; a.heading = hd; } // redrawn when its look is known
+  if (!meshes[a.id]) { const c = a.colors || {}; const lk = lookOf(a); const skin0 = a.look && a.look.skin != null ? a.look.skin : c.skin || lk.skin; meshes[a.id] = SC.makePerson({ shirt: contrastShirt(lk.shirt || c.shirt, skin0), pants: lk.pants || c.pants, hair: lk.hairColor || c.hair, longHair: c.longHair, beard: c.beard, scale: c.scale || 1.35, skin: a.look && a.look.skin != null ? a.look.skin : c.skin || lk.skin, look: lk }); meshes[a.id].heading = a.heading || Math.PI; meshes[a.id].lookV = a.lookV || 0; meshes[a.id].baseSkin = a.look && a.look.skin != null ? a.look.skin : c.skin || lk.skin; }
   return meshes[a.id];
+}
+/** Why and when a character died, in one line for the character panel. */
+function deathLine(a) {
+  const when = a.deathDay ? ` il giorno ${a.deathDay}${a.deathH != null ? ' alle ' + fmtH(a.deathH) : ''}` : '';
+  const st = a.deathStats || {}; const why = [];
+  if (st.hyd != null && st.hyd <= 5) why.push('senza acqua'); if (st.sat != null && st.sat <= 5) why.push('senza cibo'); if (a.injury) why.push(String(a.injury).slice(0, 60));
+  return `✝ morto${when} · ${a.deathCause || 'causa sconosciuta'}${why.length && !why.some((w) => String(a.deathCause || '').includes(w)) ? ' (' + why.join(', ') + ')' : ''}`;
+}
+/** The object a person is using, shown next to their hand so viewers see the island's things put to use. */
+const toolTags = {};
+function toolTag(a, P) {
+  let d = toolTags[a.id]; const c = a.cur; const tool = a.alive && !a.asleep && c && c.tool && !(c.walking && c.el < c.walkDur) ? c.tool : ''; /* shown once they are doing it, not on the way */
+  if (!d) { if (!tool) return; d = document.createElement('div'); d.className = 'toolTag'; document.body.appendChild(d); toolTags[a.id] = d; }
+  if (!tool || !P.root.visible || window.__replayActive) { d.style.display = 'none'; return; }
+  const p = P.root.position.clone().add(new THREE.Vector3(0, 1.1, 0)).project(SC.camera); if (p.z > 1) { d.style.display = 'none'; return; }
+  const txt = `🔧 ${tool}`; if (d.textContent !== txt) d.textContent = txt; d.style.display = 'block'; d.style.left = `${(p.x * 0.5 + 0.5) * innerWidth + 28}px`; d.style.top = `${(-p.y * 0.5 + 0.5) * innerHeight}px`;
 }
 function bubbleFor(a) {
   if (!bubbles[a.id]) { const d = document.createElement('div'); d.className = 'bubble'; document.body.appendChild(d); bubbles[a.id] = d; }
@@ -1025,6 +1170,7 @@ function actTarget(act) {
     const c = ENG.G.world.custom.find((c) => c.animal && c.name.toLowerCase().includes(k)); if (c && customMeshes[c.id]) return [customMeshes[c.id].position.x, customMeshes[c.id].position.z];
     if (ENG.PLACES[k]) return ENG.PLACES[k].loc;
   }
+  if (act.at) return act.at;
   if (act.luogo && ENG.PLACES[act.luogo]) return ENG.PLACES[act.luogo].loc;
   return null;
 }
@@ -1035,7 +1181,7 @@ function frame() {
   if (window.__talkActive || window.__ventureActive) { clock.getDelta(); requestAnimationFrame(frame); return; } // the studio is on: one live scene at a time
   const dt = Math.min(0.1, clock.getDelta()); rt += dt;
   const G = ENG.G;
-  if (G) { syncWorld(G, dt); updateBark(); }
+  if (G) { if (!(window.__replayActive && RPLAY.tick(dt))) { syncWorld(G, dt); updateBark(); } } /* during a replay the replay player draws its own figures instead of the live ones */
   RTS.update(dt); FOW.tick(); CC.tick(); SEL.tick(); OCC.tick(); FISH.tick(dt); funFrame(); SC.renderer.render(SC.scene, SC.camera); minimapTick();
   if (G) { hud(G); refreshPanel(false); }
   requestAnimationFrame(frame);
@@ -1068,11 +1214,28 @@ function syncWorld(G, dt) {
   const ids = new Set(W.sand.map((s) => s.id));
   W.sand.forEach((s) => { if (!sandMeshes[s.id]) sandMeshes[s.id] = SC.makeSandText(s.text, s.loc, s.stones); });
   Object.keys(sandMeshes).forEach((k) => { if (!ids.has(+k)) { SC.scene.remove(sandMeshes[k]); delete sandMeshes[k]; } });
+  // visible effects of events: built once, moved every frame, removed when over
+  const fxs = W.effects || [];
+  const endOf = (fx) => fx.settleUntil || fx.until;
+  fxs.forEach((fx) => { if (Tn < endOf(fx) && Tn >= fx.from && !effectMeshes[fx.id]) effectMeshes[fx.id] = SC.makeEffect(fx, fx.loc ? fx.radius : IslandSim.ISL.R(0) * 0.9); });
+  Object.keys(effectMeshes).forEach((k) => { const fx = fxs.find((e) => e.id === +k); const g = effectMeshes[k];
+    if (!fx || Tn >= endOf(fx)) { SC.removeEffect(g); delete effectMeshes[k]; return; }
+    const falling = Tn < fx.until; g.visible = falling; if (falling) SC.updateEffect(g, rt);
+    if (fx.settleUntil) { const shown = falling ? Math.min(1, (Tn - fx.from) / Math.max(0.01, fx.until - fx.from)) : 1; const left = (fx.settleUntil - Tn) / Math.max(0.01, fx.settleUntil - fx.until); SC.settleEffect(g, shown, falling ? 1 : Math.min(1, left / 0.3)); } });
+  /* puddles: the ground soaks while it rains and dries in a few hours, faster in the heat */
+  { const wx = ENG.weatherNow ? ENG.weatherNow() : null; const dh = Math.max(0, Math.min(1, Tn - (ui.lastWetT == null ? Tn : ui.lastWetT))); ui.lastWetT = Tn;
+    if (wx) { ui.wet = Math.max(0, Math.min(1, (ui.wet || 0) + dh * (wx.rain * WET_PER_HOUR - (wx.rain > 0.05 ? 0 : (wx.temp >= 30 ? 1.5 : 1) / DRY_HOURS)))); SC.setWetness(ui.wet); } }
   const cids = new Set(W.custom.map((c) => c.id));
   W.custom.forEach((c, idx) => {
     if (customMeshes[c.id] && customMeshes[c.id].userData.pv !== (c.pv || 0)) { SC.scene.remove(customMeshes[c.id]); delete customMeshes[c.id]; } // redraw when Claude sketches it
-    if (!customMeshes[c.id]) { customMeshes[c.id] = SC.makeCustomObject(c.name, c.loc, c.kind, c.parts); customMeshes[c.id].userData.pv = c.pv || 0; }
+    if (!customMeshes[c.id]) { customMeshes[c.id] = SC.makeCustomObject(c.name, c.loc, c.dead ? c.shape || 'object' : c.kind, c.parts, c.size || 1, !!c.dead); customMeshes[c.id].userData.pv = c.pv || 0; }
     const m = customMeshes[c.id]; const ph = (c.phase || 0) + rt;
+    if (c.carry) { const ag = ENG.G.agents.find((x) => x.name === c.carry.by); if (ag) { m.position.set(ag.pos[0], SC.groundH(ag.pos[0], ag.pos[1]) + CARRY_HEIGHT, ag.pos[1]); return; } } // carried over the carrier's head
+    if (c.leaving) { const k = Math.max(0, ENG.T() - c.leaving.t) / 0.6; const gy = SC.groundH(c.loc[0], c.loc[1]); // leaving vehicle: lifts off with acceleration, or sails off to sea
+      if (c.leaving.dir === 'mare') { const r = Math.hypot(c.loc[0], c.loc[1]) || 1; m.position.set(c.loc[0] + c.loc[0] / r * k * k * 60, gy, c.loc[1] + c.loc[1] / r * k * k * 60); }
+      else { m.position.set(c.loc[0] + Math.sin(k * 6) * 0.3 * k, gy + k * k * 80, c.loc[1]); m.rotation.y += dt * (2 + k * 10); }
+      return; }
+    if (!c.animal && !c.dead && HOVER_RE.test(`${c.name} ${c.desc || ''}`) && !standsOnGround(c)) m.position.y = SC.groundH(c.loc[0], c.loc[1]) + HOVER_HEIGHT + Math.sin(rt * 1.3 + (c.phase || 0)) * 0.15; // flying things float above the ground
     if (m.userData.label) m.userData.label.visible = ui.labels || (!c.animal && c.addedAt != null && (ENG.G.day - 1) * 24 + ENG.G.h - c.addedAt < 6);
     if (m.userData.body && m.userData.body.userData.flame) m.userData.body.userData.flame.scale.y = 1 + Math.sin(rt * 15) * 0.25;
     if (!c.animal && c.kind !== 'sea' && (m.userData.lx !== c.loc[0] || m.userData.lz !== c.loc[1])) { if (m.userData.lx != null) { const dy = m.position.y - SC.groundH(m.userData.lx, m.userData.lz); m.position.set(c.loc[0], SC.groundH(c.loc[0], c.loc[1]) + dy, c.loc[1]); } m.userData.lx = c.loc[0]; m.userData.lz = c.loc[1]; } // moved to a free spot
@@ -1083,11 +1246,12 @@ function syncWorld(G, dt) {
       const dx = ct[0] - c.loc[0], dz = ct[1] - c.loc[1], d = Math.hypot(dx, dz); const stop = ca.kind === 'attacca' ? 0.6 : ca.kind === 'osserva' ? 3 : 1;
       if (d > stop) { const st = Math.min(d - stop, (ca.kind === 'attacca' ? 4 : 2) * dt * Math.max(1, ui.speed / 3)); c.loc = [c.loc[0] + dx / d * st, c.loc[1] + dz / d * st]; }
       if (ca.kind === 'attacca' || ca.kind === 'mangia' || ca.kind === 'segue') { const a9 = ph * 2.5; const rr = ca.kind === 'attacca' ? 0.5 + Math.abs(Math.sin(ph * 4)) * 0.4 : 0.3; const x = c.loc[0] + Math.cos(a9) * rr, z = c.loc[1] + Math.sin(a9) * rr;
-        m.position.set(x, SC.groundH(x, z) + (c.kind === 'bird' ? (ca.kind === 'attacca' ? 0.4 + Math.abs(Math.sin(ph * 3)) * 1.5 : 0.1) : 0), z); m.rotation.y = Math.atan2(ct[0] - x, ct[1] - z); return; }
+        m.position.set(x, SC.groundH(x, z) + (c.kind === 'bird' ? (ca.kind === 'attacca' ? 0.4 + Math.abs(Math.sin(ph * 3)) * 1.5 : 0.1) : 0), z); m.rotation.y = Math.atan2(ct[0] - x, ct[1] - z); if (c.kind === 'bug' && m.userData.body) SC.animateBug(m.userData.body, ph * 1.6, true); return; }
     }
     if (c.kind === 'sea') { const ang = ph * 0.12 + (c.phase || 0); const r = IslandSim.ISL.R(ang) + 2.4 + Math.sin(ph * 0.3) * 1.5; const jump = Math.max(0, Math.sin(ph * 1.6)); m.position.set(Math.cos(ang) * r, -0.3 + jump * 0.9, Math.sin(ang) * r); m.rotation.y = -ang; m.userData.body.rotation.x = -Math.cos(ph * 1.6) * 0.5 * (jump > 0 ? 1 : 0); }
-    else if (c.kind === 'quad') { let x = c.loc[0] + Math.sin(ph * 0.25) * 1.5, z = c.loc[1] + Math.cos(ph * 0.2) * 1.2; const rr = Math.hypot(x, z); const lim = IslandSim.ISL.radius(x, z) - 1.1; if (rr > lim) { x *= lim / rr; z *= lim / rr; } m.position.set(x, SC.groundH(x, z), z); m.rotation.y = Math.atan2(Math.cos(ph * 0.25) * 0.25 * 1.5, -Math.sin(ph * 0.2) * 0.2 * 1.2); }
-    else if (c.kind === 'bird') { const fly = Math.sin(ph * 0.15) > 0.3; if (fly) { const ang = ph * 0.4; m.position.set(c.loc[0] + Math.cos(ang) * 4, 5 + Math.sin(ph) * 0.5, c.loc[1] + Math.sin(ang) * 4); m.rotation.y = -ang; } else { m.position.set(c.loc[0], SC.groundH(c.loc[0], c.loc[1]), c.loc[1]); } }
+    else if (c.kind === 'quad' || c.kind === 'bug') { let x = c.loc[0] + Math.sin(ph * 0.25) * 1.5, z = c.loc[1] + Math.cos(ph * 0.2) * 1.2; const rr = Math.hypot(x, z); const lim = IslandSim.ISL.radius(x, z) - 1.1; if (rr > lim) { x *= lim / rr; z *= lim / rr; } m.position.set(x, SC.groundH(x, z), z); m.rotation.y = Math.atan2(Math.cos(ph * 0.25) * 0.25 * 1.5, -Math.sin(ph * 0.2) * 0.2 * 1.2); }
+    if (c.kind === 'bug' && !c.dead && m.userData.body) SC.animateBug(m.userData.body, ph, true);
+    if (c.kind === 'bird') { const fly = Math.sin(ph * 0.15) > 0.3; if (fly) { const ang = ph * 0.4; m.position.set(c.loc[0] + Math.cos(ang) * 4, 5 + Math.sin(ph) * 0.5, c.loc[1] + Math.sin(ang) * 4); m.rotation.y = -ang; } else { m.position.set(c.loc[0], SC.groundH(c.loc[0], c.loc[1]), c.loc[1]); } }
   });
   Object.keys(customMeshes).forEach((k) => { if (!cids.has(+k)) { SC.scene.remove(customMeshes[k]); delete customMeshes[k]; } });
   W.bodies.forEach((b) => { if (b.buried && !graveMeshes[b.id]) graveMeshes[b.id] = SC.makeGrave(b.loc); if (b.gone === 'fire' && !pyreMeshes[b.id]) { const g = SC.makeGrave(b.loc); g.children.forEach((c) => { if (c.material) c.material = SC.M(0x333333); }); g.children.slice(1).forEach((c) => { c.visible = false; }); pyreMeshes[b.id] = g; } });
@@ -1212,7 +1376,8 @@ function syncWorld(G, dt) {
     P.root.rotation.y = P.heading;
     anim = funAnim(a, anim);
     SC.posePerson(P, anim, rt * Math.min(3, Math.max(1, ui.speed / 6)));
-    P.beard.visible = !!(a.colors && a.colors.beard); if (P.beard.visible) P.beard.scale.set(1 + G.day * 0.03, 0.4 + G.day * 0.09, 1 + G.day * 0.03);
+    if (P.face) { const nowB = performance.now(); if (nowB > P.blinkAt + 140) P.blinkAt = nowB + 2500 + Math.random() * 3500; SC.setFace(P, emotionOf(a, anim), nowB > P.blinkAt && nowB < P.blinkAt + 140); }
+    P.beard.visible = !!(a.colors && a.colors.beard); if (P.beard.visible) { const d = Math.min(G.day, BEARD_DAYS); P.beard.scale.set(1 + d * 0.02, 0.4 + d * 0.05, 1 + d * 0.02); }
     if (!a.alive) P.skinMat.color.setHex(0xb7a58a);
     // bubble
     const now = performance.now();
@@ -1224,14 +1389,17 @@ function syncWorld(G, dt) {
     if (!layout.bubbles && cls !== 'thinking') text = '';
     bub.className = 'bubble ' + cls; bub.style.opacity = text ? 1 : 0;
     if (text) { if (bub.textContent !== text) bub.textContent = text; const p = P.root.position.clone().add(new THREE.Vector3(0, 2.7 * ((a.colors && a.colors.scale) || 1.35) / 1.35, 0)).project(SC.camera); bub.style.left = `${(p.x * 0.5 + 0.5) * innerWidth}px`; bub.style.top = `${(-p.y * 0.5 + 0.5) * innerHeight}px`; }
+    toolTag(a, P);
   });
+  /* Share of the way rain pulls the fog in toward the camera (0 = no effect, 1 = fog starts at the focus). 0.6 keeps a heavy shower readable. */
+  const RAIN_FOG_PULL = 0.6;
   // sky
   const hh = h % 24; const sunAng = ((hh - 6) / 14) * Math.PI; const day01 = hh >= 6 && hh <= 20 ? Math.max(0, Math.sin(sunAng)) : 0;
   { const f = RTS.focus; SC.sun.position.set(f.x + Math.cos(sunAng) * 40, Math.max(2, Math.sin(sunAng) * 45), f.z - 12); SC.sun.target.position.set(f.x, 0, f.z); SC.sun.target.updateMatrixWorld(); const ext = Math.max(16, Math.min(45, RTS.dist * 0.9)); const sc = SC.sun.shadow.camera; if (Math.abs(sc.right - ext) > 1) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); } }
   const dim = 1 - w.cloud * 0.55 - (w.storm ? 0.2 : 0);
   SC.sun.intensity = day01 * 0.78 * dim; SC.hemi.intensity = 0.2 + day01 * 0.36 * (0.7 + 0.3 * dim); SC.moon.intensity = day01 > 0.05 ? 0 : 0.25;
   let sky = skyColor(h); sky.lerp(new THREE.Color(day01 > 0.1 ? 0x8b95a1 : 0x151b26), w.cloud * 0.65); if (w.storm) sky.lerp(new THREE.Color(0x3a414c), 0.6); if (w.fog) sky.lerp(new THREE.Color(0xc9d1d8), 0.7);
-  SC.scene.background = sky; SC.scene.fog.color.copy(sky); SC.scene.fog.near = w.fog ? 6 : 60 - w.rain * 35; SC.scene.fog.far = w.fog ? 40 : 160 - w.rain * 90;
+  SC.scene.background = sky; SC.scene.fog.color.copy(sky); { const fr = RTS.fogRange, rk = w.rain * RAIN_FOG_PULL; SC.scene.fog.near = w.fog ? fr.back * 0.75 : fr.near + (fr.back * 0.9 - fr.near) * rk; SC.scene.fog.far = w.fog ? fr.back * 1.35 + 20 : fr.far + (fr.back * 1.6 + 20 - fr.far) * rk; }
   SC.stars.material.opacity = Math.max(0, 1 - day01 * 5) * (1 - w.cloud);
   SC.clouds.forEach((c) => { c.visible = c.userData.order < 0.1 + w.cloud * 0.9 && c.position.distanceTo(SC.camera.position) > 22 && SC.camera.position.y < c.position.y - 2; c.position.x += dt * (0.4 + w.wind * 3) * 0.3; if (c.position.x > 70) c.position.x = -70; const g = w.storm ? 0.35 : 1 - w.cloud * 0.5 - w.rain * 0.3; c.children.forEach((p) => p.material.color.setScalar(Math.max(0.2, g * (0.3 + day01 * 0.7)))); });
   SC.rain.material.opacity = w.rain * 0.8;
@@ -1239,10 +1407,15 @@ function syncWorld(G, dt) {
   if (w.storm && Math.sin(rt * 1.7) > 0.995) { SC.scene.background = new THREE.Color(0xe8eefc); SC.hemi.intensity = 1.4; }
   SC.palms.forEach((p, i) => { p.crown.rotation.z = Math.sin(rt * (1 + w.wind * 2) + i) * (0.03 + w.wind * 0.18) - w.wind * 0.12; });
   directorCam(dt); audioTick(w, rt); worldExtras(G, w); campExtras(G); rareVisuals(G);
-  SC.updateSea(rt, w.waves, w.wind, ENG.tideLevel() * 0.22); SC.seaMat.color.setHex(w.storm ? 0x2f5f78 : w.cloud > 0.5 ? 0x3a7ea3 : 0x2b8cbe); if (day01 < 0.1) SC.seaMat.color.multiplyScalar(0.45);
+  SC.updateSea(rt, w.waves, w.wind, ENG.tideLevel() * 0.22); SC.seaMat.color.setHex(w.storm ? 0x2f5f78 : w.cloud > 0.5 ? 0x3a7ea3 : 0x2b8cbe); if (day01 < 0.1) SC.seaMat.color.multiplyScalar(0.45); seaGlowFx(rt, day01);
   // camera
   if (ui.follow && !RTS.followPaused()) { const a = sel(); const P = a && meshes[a.id]; if (P) RTS.aim(P.root.position.x, P.root.position.z, null, null, dt * 3); }
 }
+/** Strength of the plankton glow on the sea surface and the shore sparkles; 0 by day so the effect never shows in daylight. */
+const SEA_GLOW_EMISSIVE = 0.55, SEA_GLOW_SPARK = 0.9;
+function seaGlowFx(rt, day01) { const on = ENG.seaGlowOn() && day01 < 0.15; const k = on ? (1 - day01 / 0.15) : 0;
+  if (k > 0) SC.seaMat.emissive.setRGB(0.05 * k * SEA_GLOW_EMISSIVE, (0.45 + 0.15 * Math.sin(rt * 1.3)) * k * SEA_GLOW_EMISSIVE, 0.75 * k * SEA_GLOW_EMISSIVE); else SC.seaMat.emissive.setRGB(0, 0, 0);
+  const sp = SC.glowSparks; sp.visible = k > 0; if (k > 0) { sp.material.opacity = k * SEA_GLOW_SPARK * (0.6 + 0.4 * Math.sin(rt * 2.7)); sp.position.y = ENG.tideLevel() * 0.22; sp.rotation.y = Math.sin(rt * 0.05) * 0.01; } }
 /* ---------- camp materials in 3D: stones and fibre set aside, stone hearth, stone wall ---------- */
 const campX = { stones: [], fibers: [], hearth: null, wall: null };
 function campExtras(G) {
@@ -1319,7 +1492,7 @@ function worldExtras(G, w) {
   if (!extra.bugs) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Array(60 * 3).fill(0), 3)); extra.bugs = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x111111, size: 0.05 })); SC.scene.add(extra.bugs); }
   const bugsOn = W.mosquitoes || W.sandflies; extra.bugs.visible = !!bugsOn;
   if (bugsOn) { const a = ENG.alive()[0]; if (a) { const p = extra.bugs.geometry.attributes.position; for (let i = 0; i < 60; i++) p.setXYZ(i, a.pos[0] + Math.sin(rt * 3 + i) * 0.6 + Math.sin(i * 7.1) * 0.3, SC.groundH(a.pos[0], a.pos[1]) + 1 + Math.cos(rt * 2.3 + i * 1.7) * 0.6, a.pos[1] + Math.cos(rt * 2.7 + i * 3.3) * 0.6); p.needsUpdate = true; } }
-  G.agents.forEach((a) => { const P = meshes[a.id]; if (!P || !a.alive) return; const tan = Math.min(1, (a.sunExp || 0) / 80); const burn = (a.wounds || []).some((x) => x.tipo === 'scottatura'); const base = new THREE.Color((a.colors && a.colors.skin) || 0xe0ac69); base.lerp(new THREE.Color(0x8d5524), tan * 0.55); if (burn) base.lerp(new THREE.Color(0xd9534f), 0.35); P.skinMat.color.copy(base); });
+  G.agents.forEach((a) => { const P = meshes[a.id]; if (!P || !a.alive) return; const tan = Math.min(1, (a.sunExp || 0) / 80); const burn = (a.wounds || []).some((x) => x.tipo === 'scottatura'); const base = new THREE.Color(P.baseSkin != null ? P.baseSkin : (a.colors && a.colors.skin) || 0xe0ac69); base.lerp(new THREE.Color(0x8d5524), tan * 0.55); if (burn) base.lerp(new THREE.Color(0xd9534f), 0.35); P.skinMat.color.copy(base); });
 }
 const WX_ICON = { sereno: '☀️', caldo: '🥵', nuvoloso: '☁️', pioggia: '🌧️', ventoso: '💨', temporale: '⛈️' };
 /* ---------- end of the experiment ---------- */

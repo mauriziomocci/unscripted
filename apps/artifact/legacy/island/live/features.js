@@ -245,7 +245,7 @@ function storyHour(w) {
   // the garden grows
   if (W.garden && G.day - W.garden.day >= 4 && Math.floor(G.h) === 7 && W.gardenDay !== G.day) { W.gardenDay = G.day; W.gardenFruit = Math.min(8, (W.gardenFruit || 0) + 2); }
 }
-function featuresHour(w) { completeObjects(); objectsHour(w); rareHour(w); dogHour(); medalsHour(); storyHour(w); ageCheck(); }
+function featuresHour(w) { carcassHour(w); wildHour(); cachesHour(); polisHour(); showHour(); comedyHour(); completeObjects(); objectsHour(w); rareHour(w); dogHour(); medalsHour(); storyHour(w); ageCheck(); }
 function featuresDay() { objectsDay(); judgePredictions(); if ((G.day - 1) % 7 === 0 && G.day > 1) weeklyEpisode(G.day - 1); }
 function featuresPerception(a, L) {
   const W = G.world;
@@ -273,6 +273,8 @@ function resolveFeature(a, t, p) {
 /* ---------- every object gets a sketch and a purpose (whatever created it) ---------- */
 async function completeObjects() {
   if (!SAMPLE || !G) return;
+  materializePending(); completeLooks();
+  completeAnimals();
   const todo = G.world.custom.filter((c) => !c.animal && !c.completing && !c.completed && (!c.parts || !c.use)).sort((x, y) => (y.addedAt || 0) - (x.addedAt || 0)).slice(0, 4);
   for (const c of todo) {
     c.completing = true;
@@ -288,5 +290,104 @@ Rispondi SOLO con JSON: {"descrizione":"1 frase su com'è fatto","uso":"a cosa s
       }
       c.completed = true;
     } catch (e) { /* retry later */ } finally { c.completing = false; }
+  }
+}
+
+/* ---------- every physical thing the observer brings onto the island has a body ----------
+   The god-mode interpreter may describe an arrival as a free event ("a flying saucer lands"): an event has no body,
+   so nothing would be drawn and nobody could touch it. After each observer request that added nothing, a second
+   light call lists the things the request makes present and adds them as objects, animals or people, with a shape. */
+/** Observer requests older than this many days are not reconsidered when an old game is opened. */
+const MATERIALIZE_DAYS = 3;
+/** At most this many old requests are reconsidered per pass (one light call each). */
+const MATERIALIZE_MAX = 3;
+/** Raised when the second look learns something new, so older games are looked at once more. */
+const MATERIALIZE_VERSION = 3;
+/** Operations a materialize pass may perform: it only adds bodies, never changes or removes anything. */
+const MATERIALIZE_OPS = ['aggiungi_oggetto', 'aggiungi_animale', 'aggiungi_persona', 'effetto_visivo', 'esito_animale'];
+const normThing = (s) => words(s).join(' ');
+/** True when something with this name is already on the island (object, animal or person). */
+function alreadyThere(name) {
+  const n = normThing(name); if (!n) return true;
+  const same = (x) => { const m = normThing(x); return m && (m === n || m.includes(n) || n.includes(m)); };
+  return G.world.custom.some((c) => same(c.name)) || G.agents.some((a) => a.alive && same(a.name));
+}
+/** True when the animal a request kills or hurts is still alive on the island (so the outcome has not happened yet). */
+function stillAlive(who) { if (/cane/i.test(String(who || ''))) return !!G.world.dog; const c = findAnimal(who); return !!(c && !c.dead); }
+/** Asks which physical things a request makes present and adds the missing ones. Returns what was added. */
+async function materialize(text, opts) {
+  if (!SAMPLE || !G) return [];
+  const here = G.world.custom.map((c) => c.name).concat(G.agents.filter((a) => a.alive).map((a) => a.name));
+  const out = await ask('oggetti da disegnare', `OGGETTI DA DISEGNARE. Su un'isola deserta simulata e disegnata in 3D, l'osservatore ha chiesto: «${String(text).slice(0, 600)}».
+Sull'isola ci sono già: ${here.join(', ') || 'niente'}. Luoghi: ${Object.keys(PLACES).join(', ')}.
+Se la richiesta dice che un animale ancora vivo muore, viene ucciso, mangiato o ferito, fallo accadere con esito_animale.
+Elenca OGNI cosa fisica che questa richiesta fa comparire o dà per presente sull'isola adesso (oggetti, veicoli, costruzioni, animali, creature, persone) e che NON è già nell'elenco: tutto ciò che esiste deve essere disegnato, così i personaggi possono vederlo, avvicinarsi e usarlo.
+Elenca anche OGNI fenomeno visibile che la richiesta fa accadere (cose che piovono, luci, fumo colorato, esplosioni, sciami, cose che volano) con effetto_visivo, perché anche quello va disegnato; un effetto_visivo per OGNI cosa diversa che si vede ("piove cacca e rane" sono DUE effetti, ognuno con la sua forma); ciò che cade resta da solo a terra per qualche ora ("resta_ore"), quindi aggiungi un oggetto solo per qualcosa di grosso che si può usare. Effetti già visibili adesso: ${(G.world.effects || []).filter((e) => T() < e.until).map((e) => e.text).join('; ') || 'nessuno'}.
+Non aggiungere ciò che la richiesta toglie, distrugge o solo ricorda, sogna o desidera; non aggiungere suoni, odori o la normale pioggia d'acqua.
+Operazioni (solo queste):
+{"tipo":"aggiungi_oggetto","nome":"...","descrizione":"...","luogo":"...","trasportabile":true|false,"uso":"come lo userebbe o lo esplorerebbe una persona e cosa le dà","scala":1,"forma":[2-14 parti]}
+{"tipo":"aggiungi_animale","animale":"...","quanti":n,"descrizione":"...","luogo":"...","movimento":"cammina|vola|nuota|striscia","scala":1,"forma":[3-14 parti, la testa verso +z]}
+"scala" = taglia rispetto al normale (1); se la richiesta dice enorme, gigante e simili usa 4, minuscolo 0.4.
+{"tipo":"aggiungi_persona","nome":"...","sesso":"m|f","eta":n,"carattere":"...","aspetto":"com'è fatto, con tutti i dettagli della richiesta","arrivo":"come arriva"}  ← anche per esseri che parlano e decidono (un alieno, un robot)
+{"tipo":"esito_animale","animale":"...","esito":"morto|mangiato|ferito","da":"chi l'ha fatto (animale o persona)","descrizione":"cosa si vede"}  ← SOLO se la richiesta dice che un animale muore, viene ucciso, mangiato o ferito e nell'elenco quell'animale è ancora vivo (non «carcassa», «resti», «scheletro»)
+{"tipo":"effetto_visivo","cosa":"...","descrizione":"frase su ciò che si vede","movimento":"pioggia | sale | vortice | esplosione | bagliore | nuvola | volo","forma":[1-6 parti di UN elemento],"colore":"#rrggbb","quanti":10-120,"scala":1,"luogo":"... oppure vuoto per tutta l'isola","ore":n,"resta_ore":n}
+Ogni parte: {"f":"box|cil|sfera|cono","d":[l,a,p] per box, [raggio,altezza] per cil/cono, [raggio] per sfera,"p":[x,y,z],"r":[gradi x,y,z],"c":"#rrggbb"}; misure reali in metri (al massimo 6 m per lato), origine a terra al centro, y in alto; disegnalo riconoscibile.
+Rispondi SOLO JSON: {"operazioni":[...]} (vuoto se non manca niente)`, 'quick');
+  const ops = (out && Array.isArray(out.operazioni) ? out.operazioni : []).filter((o) => o && MATERIALIZE_OPS.includes(o.tipo) && !(opts && opts.noFx && o.tipo === 'effetto_visivo') && (o.tipo === 'effetto_visivo' ? !(G.world.effects || []).some((e) => T() < e.until && normThing(e.text) === normThing(o.descrizione || o.cosa)) : o.tipo === 'esito_animale' ? stillAlive(o.animale) : !alreadyThere(o.nome || o.animale))).slice(0, 5);
+  return ops.length ? applyOps(ops, 'scena') : [];
+}
+/** Observer requests written as free text are the only ones reconsidered: buttons and cards have their own effects.
+    Older saves have no flag, so their free-text requests are recognised by not starting with a button's emoji. */
+const isFreeRequest = (i) => i.free === true || (i.free == null && /^[\p{L}\p{N}"«'(]/u.test(String(i.text || '')));
+let materializing = false;
+async function materializePending() {
+  if (materializing || !SAMPLE || !G) return; materializing = true;
+  try {
+    /* games played before every request got a second look: their recent requests are looked at once more, without
+       phenomena (those are over by now); MATERIALIZE_VERSION marks the pass as done */
+    if ((G.matV || 0) < MATERIALIZE_VERSION) { G.matV = MATERIALIZE_VERSION; (G.interventions || []).forEach((i) => { if (i.drawn && i.day >= G.day - MATERIALIZE_DAYS && isFreeRequest(i)) { i.drawn = false; i.noFx = true; } }); }
+    const todo = (G.interventions || []).filter((i) => !i.drawn && i.day >= G.day - MATERIALIZE_DAYS && isFreeRequest(i)).slice(-MATERIALIZE_MAX);
+    for (const i of todo) { i.drawn = true; try { await materialize(i.text, { noFx: !!i.noFx }); } catch (e) { i.drawn = false; break; } }
+    (G.interventions || []).forEach((i) => { if (!i.drawn && !isFreeRequest(i)) i.drawn = true; });
+  } finally { materializing = false; }
+}
+
+/* ---------- animals the interpreter added without a shape get one, so each looks like itself ---------- */
+async function completeAnimals() {
+  const seen = new Set(); const todo = G.world.custom.filter((c) => c.animal && !c.parts && !c.completing && !c.completed && c.kind !== 'sea' && c.kind !== 'bug' && !seen.has(c.name) && seen.add(c.name)).slice(0, 2);
+  for (const c of todo) {
+    const same = G.world.custom.filter((x) => x.animal && x.name === c.name && !x.parts); same.forEach((x) => { x.completing = true; });
+    try {
+      const out = await ask('animale', `Su un'isola deserta disegnata in 3D c'è questo animale: "${c.name}"${c.desc ? ' (' + c.desc + ')' : ''}. Disegnalo abbozzato ma riconoscibile, alla sua taglia normale.
+Rispondi SOLO con JSON: {"forma":[3-14 parti {"f":"box|cil|sfera|cono","d":[l,a,p] per box, [raggio,altezza] cil/cono, [raggio] sfera,"p":[x,y,z],"r":[gradi x,y,z],"c":"#rrggbb"}, misure reali in metri, origine a terra al centro, y in alto, la TESTA verso +z]}`, 'quick');
+      if (out && Array.isArray(out.forma) && out.forma.length) same.forEach((x) => { x.parts = out.forma.slice(0, 14); x.pv = (x.pv || 0) + 1; });
+      same.forEach((x) => { x.completed = true; }); emit('onChange');
+    } catch (e) { /* retry later */ } finally { same.forEach((x) => { x.completing = false; }); }
+  }
+}
+
+/* ---------- a person the observer adds is drawn as described: a light call turns the words into a look ---------- */
+const hexCol = (v, d) => (typeof v === 'string' && /^#?[0-9a-f]{6}$/i.test(v) ? parseInt(v.replace('#', ''), 16) : d);
+const pickOf = (v, list, d) => (list.includes(v) ? v : d);
+async function completeLooks() {
+  const todo = G.agents.filter((a) => a.needsLook && !a.lookBusy && a.alive).slice(0, 2);
+  for (const a of todo) {
+    a.lookBusy = true;
+    try {
+      const out = await ask('aspetto', `ASPETTO PERSONAGGIO. Su un'isola disegnata in 3D a cartone arriva: «${a.lookText || a.name}». Sesso ${a.sex}, ${a.age} anni.
+Descrivi come disegnarlo, rispettando OGNI dettaglio fisico della descrizione (anche se non è umano). Rispondi SOLO JSON:
+{"pelle":"#rrggbb","corporatura":"thin|mid|round|broad|small|tall","altezza":0.5-2.5 (1 = normale),"teste":1-4,"gambe":1-6,"braccia":0-6,"occhi":1-3,"antenne":true|false,"coda":true|false,"capelli":"none|short|long|bun|ponytail|curly|mohawk","colore_capelli":"#rrggbb","sopra":"none|tshirt|tank|long|jacket","sotto":"none|trousers|shorts|skirt","colore_vestiti":"#rrggbb","colore_pantaloni":"#rrggbb","cappello":"none|cap|straw|beanie|bandana|foil","occhiali":true|false,"accessorio":"none|tie|necklace|scarf|backpack","colore_dettagli":"#rrggbb"}`, 'quick');
+      if (out && typeof out === 'object') {
+        const skin = hexCol(out.pelle, null); const nonHuman = (Number(out.teste) || 1) !== 1 || (Number(out.gambe) || 2) !== 2 || (out.braccia != null && Number(out.braccia) !== 2) || out.antenne === true || out.coda === true || (Number(out.occhi) || 2) !== 2 || Math.abs((Number(out.altezza) || 1) - 1) > 0.15;
+        a.look = { build: pickOf(out.corporatura, ['thin', 'mid', 'round', 'broad', 'small', 'tall'], 'mid'), skin: skin == null ? undefined : skin,
+          hair: out.capelli === 'none' ? 'bald' : pickOf(out.capelli, ['short', 'long', 'bun', 'ponytail', 'curly', 'mohawk'], 'short'), hairColor: hexCol(out.colore_capelli, undefined),
+          top: out.sopra === 'none' ? 'tank' : pickOf(out.sopra, ['tshirt', 'tank', 'long', 'jacket'], 'tshirt'), bottom: pickOf(out.sotto, ['trousers', 'shorts', 'skirt'], 'trousers'),
+          shirt: out.sopra === 'none' ? skin : hexCol(out.colore_vestiti, undefined), pants: out.sotto === 'none' ? skin : hexCol(out.colore_pantaloni, undefined),
+          hat: out.cappello === 'none' ? null : pickOf(out.cappello, ['cap', 'straw', 'beanie', 'bandana', 'foil'], null), glasses: out.occhiali === true, acc: out.accessorio === 'none' ? null : pickOf(out.accessorio, ['tie', 'necklace', 'scarf', 'backpack'], null), hatColor: hexCol(out.colore_dettagli, undefined) };
+        if (nonHuman) a.look.body = { heads: Number(out.teste) || 1, legs: Number(out.gambe) || 2, arms: out.braccia == null ? 2 : Number(out.braccia), eyes: Number(out.occhi) || 2, antennae: out.antenne === true, tail: out.coda === true, height: Number(out.altezza) || 1, detail: hexCol(out.colore_dettagli, undefined) };
+        if (out.sopra === 'none' && out.sotto === 'none') a.look.naked = true;
+        a.lookV = (a.lookV || 0) + 1; a.needsLook = false; emit('onChange');
+      }
+    } catch (e) { /* retried at the next pass */ } finally { a.lookBusy = false; }
   }
 }

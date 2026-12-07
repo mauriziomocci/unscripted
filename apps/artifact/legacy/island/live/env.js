@@ -154,7 +154,7 @@ function bodyHour(a, w) {
   if (a.asleep) {
     let q = 1; const tm = s.term == null ? 50 : s.term;
     if (tm < 30) q -= 0.25; if (tm > 72) q -= 0.15; if (a.wet) q -= 0.25; if ((s.ansia || 0) > 60) q -= 0.2;
-    if (W.mosquitoes && !(W.shelter >= 2)) q -= 0.2; if (w.storm) q -= 0.25; if (W.bed) q += 0.15; if (W.wall) q += 0.08; if ((a.wounds || []).some((x) => x.infected || x.sev > 10)) q -= 0.15; if (s.hyd < 25 || s.sat < 20) q -= 0.15;
+    if (W.mosquitoes && !(W.shelter >= 2)) q -= 0.2; if (w.storm) q -= 0.25; if (W.bed) q += 0.15; if (hutNear(a)) q += 0.2; if (W.wall) q += 0.08; if ((a.wounds || []).some((x) => x.infected || x.sev > 10)) q -= 0.15; if (s.hyd < 25 || s.sat < 20) q -= 0.15;
     a.qNow = q; a.sleepQ = (a.sleepQ == null ? 0 : a.sleepQ) + q; a.sleepH = (a.sleepH || 0) + 1;
   }
 }
@@ -316,7 +316,7 @@ function waterContact(a, t, p, add) {
   // what you carry gets wet too
   const soaked = [];
   if (a.hasNotebook && W.notebookPresent && !/senza (il )?taccuino|lascio il taccuino/.test(d)) { a.notebook.wet = 3; a.notebook.pages.slice(-3).forEach((pg) => { if (!pg.smeared) { pg.smeared = true; pg.text = pg.text.replace(/[aeiou]/g, (m) => (Math.random() < 0.35 ? '~' : m)); } }); soaked.push('il taccuino (l\'inchiostro delle ultime pagine è colato)'); }
-  a.inv.items = a.inv.items.map((x) => { if (/fiammifer|accendin|carta|foto|lettera|biglietto/.test(x) && !/bagnat/.test(x)) { soaked.push(x); return x + ' (bagnato)'; } return x; });
+  a.inv.items = a.inv.items.map((x) => { if (/fiammifer|accendin|carta|foto|lettera|biglietto/.test(x) && !/bagnat/.test(x)) { soaked.push(x); return x.replace(' (asciugato)', '') + ' (bagnato)'; } /* a dried item that gets wet again is just wet, not "dried (wet)" */ return x; });
   a.itemsWetUntil = T() + 10;
   if (soaked.length) add.push('si sono bagnati: ' + soaked.join(', '));
   if ((a.wounds || []).length && sea) add.push('il sale brucia sulle ferite');

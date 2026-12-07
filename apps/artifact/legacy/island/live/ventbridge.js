@@ -198,7 +198,8 @@ function vbInteresting(l) {
 }
 
 /* ---------- the stage player: one thing at a time, at reading speed ---------- */
-function vbWait(ms) { return new Promise((r) => setTimeout(r, VB.ff ? Math.min(120, ms / 12) : ms / VB.speed)); }
+/** Reading pause; ends early when a replay starts or moves (VBR.gen changes), so the replay controls answer at once. */
+function vbWait(ms) { const dur = VB.ff ? Math.min(120, ms / 12) : ms / VB.speed; const g = VBR.gen; const end = Date.now() + dur; return new Promise((r) => { const tick = () => { if (VBR.gen !== g || Date.now() >= end) r(); else setTimeout(tick, Math.min(100, end - Date.now())); }; tick(); }); }
 function vbBubble(name, text, cls, sub) {
   const b = $('vbBubble'); if (!b) return; b.className = cls || ''; b.dataset.n = name || '';
   b.innerHTML = `<span class="bWho">${esc(name || '')}${sub ? ` <small>${esc(sub)}</small>` : ''}</span>${esc(text)}`; b.hidden = !name;
@@ -208,10 +209,10 @@ function vbMurmur(name, text) { const box = $('vbMurs'); if (!box) return; const
 const vbRead = (text) => Math.max(VB_MIN_MS, String(text || '').length * VB_MS_PER_CHAR);
 /** Plays the log entries from VB.shown on; resolves when the stage has caught up with the engine. */
 async function vbPlay() {
-  if (VB.playing) return; VB.playing = true; const G = VUI.G;
+  if (VB.playing) return; VB.playing = true; const G = VUI.G; const gen = VBR.gen;
   try {
-    while (VB.shown < G.log.length) {
-      const l = G.log[VB.shown]; const i = VB.shown; VB.shown++; VUI.stageShown = VB.shown; vRenderLog(); const T = VB.three;
+    while (VB.shown < (VBR.on ? VBR.to : G.log.length) && gen === VBR.gen) { /* a replay starting or moving bumps gen: this loop yields at the next entry */
+      const l = G.log[VB.shown]; const i = VB.shown; VB.shown++; if (VBR.on) vbrSync(); else { VUI.stageShown = VB.shown; vRenderLog(); } const T = VB.three;
       if (VB.skip) continue;
       if (VB.ff && vbInteresting(l)) { VB.ff = false; vbBarSync(); toastMsg('⏸ Avanti veloce fermo: è successo qualcosa.'); }
       if (l.kind === 'sys' && /battaglia/.test(l.text) && VB.lastRhythm !== 'battaglia') vbSound('alarm');
@@ -253,6 +254,54 @@ async function vbPlay() {
       void i;
     }
   } finally { VB.playing = false; VB.skip = false; vbBubble(null); const w = VB.waiters.splice(0); w.forEach((f) => f()); }
+}
+/* ---------- replay with sports-style controls ----------
+ * The bridge already plays the mission log one entry at a time: a replay moves the stage cursor back to an earlier
+ * entry and plays from there, with the turns as chapters. The engine is paused at the end of its turn and the log
+ * is never changed; back to live restores the cursor where the live stage was.
+ */
+/** Replay speeds (reading speed multiplier): slow motion to fast. */
+const VBR_SPEEDS = [0.5, 1, 2];
+const VBR = { on: false, gen: 0, saved: 0, to: 0, wasRunning: false, speed0: 1, bar: null, playing: false };
+const vbrStarts = (G) => G.log.map((l, i) => (l.kind === 'sys' && /^— Turno/.test(l.text) ? i : -1)).filter((i) => i >= 0);
+const vbrMoments = (G) => G.log.map((l, i) => (vbInteresting(l) ? i : -1)).filter((i) => i >= 0);
+/** Waits until the stage loop has let go (it stops at the next entry boundary). */
+async function vbrYield() { VBR.gen++; while (VB.playing) await new Promise((r) => setTimeout(r, 80)); }
+/** Starts the replay at a log entry (default: the start of the current turn). */
+async function vbReplay(from) {
+  const G = VUI.G; if (!G || !G.log.length) return;
+  if (!VBR.on) { VBR.wasRunning = !!VUI.running; if (VUI.running) vTogglePause(); await vbrYield(); VBR.saved = VB.shown; VBR.speed0 = VB.speed; VBR.on = true; vbrBar(); }
+  const starts = vbrStarts(G); const def = starts.filter((i) => i < VBR.saved).slice(-1)[0] || 0;
+  await vbrGo(from == null ? def : from, true);
+}
+/** Moves the replay cursor to an entry; play: keep playing from there. */
+async function vbrGo(i, play) {
+  await vbrYield(); VBR.to = VBR.saved; VB.shown = Math.max(0, Math.min(VBR.saved - 1, i)); VBR.playing = !!play; vbBubble(null); vbCaption(''); vbrSync();
+  if (play) vbPlay(); else { VBR.to = VB.shown + 1; vbPlay(); } /* paused: show just this entry */
+}
+function vbrSync() {
+  const b = VBR.bar; if (!b) return; const G = VUI.G; const l = G.log[Math.max(0, VB.shown - 1)] || {}; const s = b.querySelector('input'); if (s) { s.max = Math.max(0, VBR.saved - 1); s.value = Math.max(0, VB.shown - 1); }
+  const t = b.querySelector('.vbrT'); if (t) t.textContent = `⏪ REPLAY · turno ${l.t || 0} · ${Math.max(1, VB.shown)}/${VBR.saved}`;
+  const p = b.querySelector('[data-r=play]'); if (p) p.textContent = VBR.playing ? '❚❚' : '▶';
+}
+function vbrBar() {
+  const host = $('vStage'); if (!host) return; if (VBR.bar) VBR.bar.remove(); const b = document.createElement('div'); b.className = 'vbrBar'; host.appendChild(b); VBR.bar = b;
+  b.innerHTML = `<div class="vbrTop"><span class="vbrT"></span></div><input type="range" min="0" max="0" step="1" value="0" aria-label="Momento del replay"><div class="ctl"><button data-r="prevT" title="Turno precedente">⏮</button><button data-r="prev" title="Voce precedente del registro">◀︎|</button><button data-r="play" title="Play o pausa">▶</button><button data-r="next" title="Voce successiva">|▶︎</button><button data-r="nextT" title="Turno successivo">⏭</button><button data-r="mom" title="Il prossimo momento forte">⭐</button>${VBR_SPEEDS.map((v) => `<button data-sp="${v}" title="${v < 1 ? 'Rallentatore' : 'Velocità'}">${v}×</button>`).join('')}<button data-r="live" class="live" title="Chiudi il replay e torna alla diretta">🔴 Torna in diretta</button></div>`;
+  const cur = () => Math.max(0, VB.shown - 1);
+  b.querySelector('input').oninput = (e) => vbrGo(Number(e.target.value), false);
+  b.querySelectorAll('[data-sp]').forEach((x) => { x.onclick = () => { VB.speed = Number(x.dataset.sp); b.querySelectorAll('[data-sp]').forEach((y) => y.classList.toggle('on', y === x)); }; });
+  b.querySelectorAll('[data-r]').forEach((x) => { x.onclick = () => { const G = VUI.G; const r = x.dataset.r; const st = vbrStarts(G).filter((i) => i < VBR.saved);
+    if (r === 'prev') vbrGo(cur() - 1, false); else if (r === 'next') vbrGo(cur() + 1, false);
+    else if (r === 'prevT') vbrGo(st.filter((i) => i < cur()).slice(-1)[0] || 0, true); else if (r === 'nextT') { const n = st.find((i) => i > cur()); if (n != null) vbrGo(n, true); }
+    else if (r === 'mom') { const n = vbrMoments(G).find((i) => i > cur() && i < VBR.saved); if (n != null) vbrGo(Math.max(0, n - 2), true); else toastMsg('Nessun altro momento forte prima della diretta.'); }
+    else if (r === 'play') { if (VBR.playing) { VBR.playing = false; VBR.gen++; vbrSync(); } else vbrGo(VB.shown >= VBR.saved ? 0 : VB.shown, true); }
+    else if (r === 'live') vbrLive(); }; });
+  vbrSync();
+}
+/** Back to live: the stage cursor returns where it was, the mission resumes if it was running. */
+async function vbrLive() {
+  if (!VBR.on) return; await vbrYield(); VBR.on = false; VB.shown = VBR.saved; VUI.stageShown = VB.shown; VB.speed = VBR.speed0; if (VBR.bar) VBR.bar.remove(); VBR.bar = null; vbBubble(null); vbCaption(''); vRenderLog();
+  if (VBR.wasRunning && VUI.G && !VUI.G.ended) { VUI.pauseReq = false; vRenderTop(); if (!VUI.running) vResume(); } /* the pause was only for the replay */ vbPlay();
 }
 /** Resolves when everything already in the log has been shown on the stage. */
 function vbIdle() { return new Promise((r) => { if (!VB.playing && VB.shown >= ((VUI.G && VUI.G.log.length) || 0)) r(); else { VB.waiters.push(r); vbPlay(); } }); }

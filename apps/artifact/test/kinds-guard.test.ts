@@ -11,6 +11,8 @@ interface LiteralSite {
   readonly line: number;
   readonly kind: string;
   readonly tier: 'main' | 'light';
+  /** True when the call names the `'mind'` tier, the only island tier `askOnce` sends to the main model (`engine.js:18`). */
+  readonly mind: boolean;
 }
 
 /** Reads one vendored source of the live folder; the scan sees exactly what the build embeds. */
@@ -39,12 +41,14 @@ function literalSites(file: string): LiteralSite[] {
   const found = [...source.matchAll(/(?<![\w$])ask\('([^']+)'/g)];
   return found.map((match, i) => {
     const end = found[i + 1]?.index ?? source.length;
-    const tier = /'(main|light)'\s*\)/.exec(source.slice(match.index, end))?.[1];
+    const call = source.slice(match.index, end);
+    const tier = /'(main|light)'\s*\)/.exec(call)?.[1];
     return {
       file,
       line: lineOf(source, match.index),
       kind: match[1] ?? '',
       tier: tier === 'light' ? 'light' : 'main',
+      mind: call.includes("'mind'"),
     };
   });
 }
@@ -53,7 +57,9 @@ function literalSites(file: string): LiteralSite[] {
 const LITERAL_SITE_COUNTS: Readonly<Record<string, number>> = {
   'engine.js': 4,
   'env.js': 5,
-  'features.js': 5,
+  'features.js': 8,
+  'comedy.js': 3,
+  'show.js': 2,
   'fun.js': 6,
   'venture.js': 17,
   'romanzo.js': 22,
@@ -61,22 +67,38 @@ const LITERAL_SITE_COUNTS: Readonly<Record<string, number>> = {
 
 /** The light-tier sites of the Venture and of the novel; every other site of those files is main (FR-011). */
 const LIGHT_SITES: Readonly<Record<string, readonly number[]>> = {
-  'venture.js': [623, 667, 688, 702],
+  'venture.js': [624, 668, 689, 703],
   'romanzo.js': [338, 347, 381, 583],
 };
 
 /**
+ * The island kinds added by the 6 December reference, in file order. They pass no tier, so
+ * `askOnce` (`engine.js:18`) sends them to the light model: only `'mind'` is
+ * main (FR-011).
+ */
+const NEW_ISLAND_SITES: readonly { file: string; line: number; kind: string }[] = [
+  { file: 'comedy.js', line: 137, kind: 'talento' },
+  { file: 'comedy.js', line: 186, kind: 'giudice' },
+  { file: 'comedy.js', line: 216, kind: 'giudice' },
+  { file: 'features.js', line: 321, kind: 'oggetti da disegnare' },
+  { file: 'features.js', line: 361, kind: 'animale' },
+  { file: 'features.js', line: 377, kind: 'aspetto' },
+  { file: 'show.js', line: 106, kind: 'confessionale' },
+  { file: 'show.js', line: 151, kind: 'confessionale' },
+];
+
+/**
  * The talk show asks through `tsAsk(prompt, quick)` with no kind: the kinds
- * are the port's names, fixed here per call site. `talk.js:209` asks for the
+ * are the port's names, fixed here per call site. `talk.js:213` asks for the
  * host or for a guest by one expression, so it maps to two kinds.
  */
 const TALK_SITES: readonly { file: string; line: number; kinds: readonly string[] }[] = [
-  { file: 'talk.js', line: 162, kinds: ['talk-listen'] },
-  { file: 'talk.js', line: 209, kinds: ['talk-host', 'talk-guest'] },
-  { file: 'talk.js', line: 393, kinds: ['talk-voice'] },
-  { file: 'talk.js', line: 679, kinds: ['talk-review'] },
-  { file: 'talk.js', line: 692, kinds: ['talk-story'] },
-  { file: 'talk.js', line: 710, kinds: ['talk-recap'] },
+  { file: 'talk.js', line: 166, kinds: ['talk-listen'] },
+  { file: 'talk.js', line: 213, kinds: ['talk-host', 'talk-guest'] },
+  { file: 'talk.js', line: 402, kinds: ['talk-voice'] },
+  { file: 'talk.js', line: 690, kinds: ['talk-review'] },
+  { file: 'talk.js', line: 703, kinds: ['talk-story'] },
+  { file: 'talk.js', line: 721, kinds: ['talk-recap'] },
   { file: 'talkfun.js', line: 83, kinds: ['talk-offair'] },
   { file: 'talkfun.js', line: 129, kinds: ['talk-twist'] },
 ];
@@ -134,6 +156,13 @@ describe('legacy call sites against LLM_CALL_KINDS (FR-011)', () => {
       'venture.js': lightLines(literal, 'venture.js'),
       'romanzo.js': lightLines(literal, 'romanzo.js'),
     }).toEqual(LIGHT_SITES);
+  });
+
+  it('keeps the six new island kinds at their sites, all on the light model', () => {
+    const found = literal
+      .filter((s) => NEW_ISLAND_SITES.some((n) => n.file === s.file && n.line === s.line))
+      .map((s) => ({ file: s.file, line: s.line, kind: s.kind, mind: s.mind }));
+    expect(found).toEqual(NEW_ISLAND_SITES.map((n) => ({ ...n, mind: false })));
   });
 
   it('keeps `god mode` with its space, as the legacy writes it', () => {

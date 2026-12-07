@@ -118,6 +118,7 @@ function newGame(setup) {
   const WX = IslandSim.genWeather(60, IslandSim.rngFrom(seed * 31 + 7));
   const maxDays = setup.days == null ? 20 : Number(setup.days);
   const envR = IslandSim.rngFrom(seed * 17 + 3);
+  replayReset();
   G = {
     v: 1, islandSeed: ISL.seed, islandSize: ISL.size || 'normal', mindModel: setup.mind === 'haiku' ? 'haiku' : 'sonnet', economy: !!setup.eco, seed, maxDays, day: 1, h: 6, WX, wxOverride: null, tidePhase: envR() * 12.42, moonStart: Math.floor(envR() * 29.5), windDir: envR(), stories: [], history: [], highlights: [], running: false, ended: null,
     world: {
@@ -125,10 +126,10 @@ function newGame(setup) {
       stone: 0, fiber: 0, stoneLeft: ISL.S > 1 ? 160 : 70, fiberLeft: ISL.S > 1 ? 30 : 18, hearth: false, wall: false, forestWood: ISL.S > 1 ? 90 : 0, hutRepaired: false, hutFound: false, crateOpened: false, fruit: (RES.banana ? 8 : 0) + (RES.papaya ? 5 : 0), eggs: RES.nests ? 6 : 0, rope: !!RES.crate.rope,
       rod: !!RES.crate.rod, axe: !!RES.crate.axe, knife: !!RES.crate.knife, ball: true, ballFace: false, notebookPresent: true,
       fireUntil: -1, fireEverLit: false, bonfireUntil: -1, rainedToday: false,
-      sand: [], carvings: [], bodies: [], dog: false, crabs: false, shark: false, bottle: null, custom: [], freeEvents: [],
+      sand: [], carvings: [], bodies: [], dog: false, crabs: false, shark: false, bottle: null, custom: [], freeEvents: [], effects: [],
       shipEvents: [{ day: 8, h: 15.2, dur: 1.8, mode: 'pass' }].concat(maxDays ? [{ day: maxDays, h: 17.4, dur: 2.2, mode: 'pass' }] : []), shipNow: null, rescueTurn: false,
     },
-    agents: [], chronicle: [], interventions: [], log: [], nextId: 1, stats: { calls: 0, fails: 0 },
+    agents: [], chronicle: [], interventions: [], log: [], nextId: 1, stats: { calls: 0, fails: 0 }, matV: 3,
   };
   const p0 = makeAgent({
     id: 'p0', name: setup.name || 'Il naufrago', sex: setup.sex || 'm', kind: 'adulto', age: setup.age || 35,
@@ -163,6 +164,7 @@ function newGame(setup) {
   cast.slice(1).forEach((c, i) => { applyOps([{ tipo: 'aggiungi_persona', nome: c.name || `Naufrago ${i + 2}`, sesso: c.sex === 'f' ? 'f' : 'm', eta: Number(c.age) || 30, carattere: c.persona || '', arrivo: 'svegliato sulla stessa spiaggia, poco lontano' }], 'scenario'); giveCarry(G.agents[G.agents.length - 1], c.carry || []); });
   Object.entries(CR).forEach(([k, v]) => { if (RES.crate[k]) G.world.custom.push({ name: v[0], desc: v[1], use: v[2], loc: [LOC.crate[0] + (Math.random() - 0.5), LOC.crate[1] + (Math.random() - 0.5)], id: G.nextId++, portable: true, inCrate: true }); });
   initFeatures(setup); initWorldMode(setup);
+  SH().on = setup.reality !== false && SHOW_DEFAULT_ON; /* new games start as a reality show; older saves keep their own setting */
   chron(`Giorno 1, 06:00 — ${p0.name} si risveglia sulla spiaggia.`);
   emit('onChange');
   return G;
@@ -250,6 +252,7 @@ function bodyText(a) {
   else if (ig < 35) out.push('ti senti sporco e appiccicoso, la pelle prude');
   else if (ig < 55) out.push('non ti senti pulito');
   if (a.injury) out.push(a.injury + (a.infected ? ' (la ferita è arrossata, calda e pulsa)' : ''));
+  { const lim = limitsText(a); if (lim) out.push(lim); }
   return out.join('; ');
 }
 // doing something different (or absorbing) relieves boredom; repeating the same thing doesn't
@@ -391,6 +394,9 @@ function perceive(a) {
     else if (c.animal) L.push(`${near(c.loc, 8) ? 'Qui vicino' : 'Vicino a ' + placeOf(c.loc).name} c'è: ${c.name}${cnt > 1 ? ' (' + cnt + ')' : ''}${c.desc ? ' — ' + c.desc : ''}.`);
     else L.push(`${near(c.loc, 8) ? 'Qui vicino (' + placeOf(c.loc).name + ')' : 'Vicino a ' + placeOf(c.loc).name} c'è un oggetto${c.addedAt != null && T() - c.addedAt < 24 ? ' che prima non c\'era' : ''}: ${c.name}${cnt > 1 ? ' (' + cnt + ')' : ''}${c.desc ? ' — ' + c.desc : ''}${c.use ? ' — si usa così: ' + c.use : ''}${c.portable === false ? ' (troppo grande da portare: si usa sul posto)' : ''}.`); });
   W.freeEvents.filter((e) => T() - e.t < 6).forEach((e) => L.push(`Sta succedendo: ${e.text}`));
+  (W.effects || []).filter((e) => T() >= e.from && T() < e.until && e.text !== 'mosche').forEach((e) => L.push(`Lo vedi con i tuoi occhi: ${e.text}`));
+  (W.effects || []).filter((e) => e.settleUntil && T() >= e.until && T() < e.settleUntil && (!e.loc || dist(a.pos, e.loc) < e.radius + 6)).forEach((e) => L.push(`Per terra è ancora pieno di ${e.what}: è caduto dal cielo e non se n'è ancora andato.`));
+  W.custom.filter((c) => c.stage === 'decomposizione' && dist(a.pos, c.loc) < SMELL_RADIUS).forEach((c) => L.push(`Una puzza tremenda di carogna ti prende alla gola: viene da ${c.name}, vicino a ${placeOf(c.loc).name}; nugoli di mosche ronzano lì intorno.`));
   if (W.shipNow) L.push(W.rescueTurn ? 'LA NAVE STA VIRANDO VERSO L\'ISOLA!' : 'UNA NAVE all\'orizzonte, a nord!');
   const birds = w.rain < 0.3 && G.h > 6.5 && G.h < 19.5; if (birds) L.push('Gabbiani in volo; un pellicano sugli scogli.');
   // food you can actually see from where you are (and, when hungry, food you remember having seen)
@@ -437,6 +443,7 @@ const ACTIONS_DOC = `Azioni possibili (verranno eseguite in ordine; spostarsi a 
 - {"azione":"crea","cosa":"qualcosa che ti va di fare con le tue mani (un'amaca, una scacchiera, un flauto, una scultura, un'altalena, un tavolo…)","come":"come lo fai","ore":n} (servono un po' di legna, fibre o pietre)
 - {"azione":"gioca","gioco":"a cosa (carte, una gara, un gioco inventato, raccontarsi storie…)","con":"nome, tutti o da solo","ore":n} / {"azione":"proponi","a":"nome o tutti","attivita":"cosa proponi di fare insieme"}
 - {"azione":"gioca_pallone","modo":"come vuoi tu"} / {"azione":"riposa","ore":n} / {"azione":"osserva","cosa":"..."}
+- Lo stesso vale per la carcassa, i resti o lo scheletro di un animale: puoi seppellirlo ({"azione":"seppellisci","chi":"nome dell'animale"}, con una croce o una pietra come lapide), gettarlo in mare, o lasciarlo dov'è.
 - Se c'è un corpo, puoi decidere liberamente cosa farne: {"azione":"seppellisci","chi":nome} / {"azione":"copri_corpo","chi":nome} / {"azione":"getta_in_mare","chi":nome} / {"azione":"brucia_corpo","chi":nome} (servono fuoco e molta legna) / {"azione":"sposta_corpo","chi":nome,"luogo":L} / {"azione":"veglia","chi":nome} — oppure lasciarlo dov'è, o altro.
 - {"azione":"segnale"} — sbracciarti; sulla collina con la catasta e del fuoco: falò di segnale
 - {"azione":"raccogli","cosa":"..."} — prendi un oggetto piccolo e tienilo con te / {"azione":"apri_cassa"} — se c'è una cassa chiusa
@@ -445,6 +452,14 @@ ${PLACES.capanno ? '- {"azione":"ripara_capanno"} — alla vecchia baracca: serv
 - {"azione":"raccogli_molluschi"} — solo con la bassa marea, tra gli scogli${RES.banana || RES.papaya || PLACES.foresta ? '\n- {"azione":"raccogli_frutti"} — dove ci sono alberi da frutto' : ''}${RES.nests ? '\n- {"azione":"raccogli_uova"} — ai nidi' : ''}
 - {"azione":"interagisci_animale","animale":"quale","come":"cosa fai, con parole tue"} — con un animale che c'è sull'isola
 - con altre persone: {"azione":"dai","a":nome,"cosa":"..."} / {"azione":"prendi_di_nascosto","a":nome,"cosa":"..."} / {"azione":"parti_zattera"} — rischioso
+- per scambiare o regalare a qualcuno vicino: {"azione":"scambia","con":"nome","do":"cosa dai","ricevo":"cosa chiedi (vuoto = regalo)"} — l'altro accetta o rifiuta secondo quanto si fida di te e di quanto gli serve
+- per insegnare a qualcuno vicino una cosa che sai fare: {"azione":"insegna","a":"nome","cosa":"..."}
+- per costruire con la legna del campo un capanno tuo, per alcuni o per tutti: {"azione":"costruisci","cosa":"capanno","per":"me|tutti|nomi di chi può starci"} — più persone, più legna; chi resta fuori lo sa
+- le cose cadute dal cielo o arrivate sull'isola (palloni, materiali, oggetti strani) si possono raccogliere e usare come vuoi tu: per giocare, costruire, scambiare, difendersi… decidi tu a cosa servono
+- per spostare o portare un oggetto da un posto all'altro: {"azione":"sposta","cosa":"oggetto","dove":"luogo"} — conta il peso: le cose pesanti si spostano solo in più persone, che fanno la stessa azione insieme
+- per nascondere qualcosa che hai o un oggetto leggero, tenerlo per te: {"azione":"nascondi","cosa":"...","dove":"come/dove lo nascondi"}; per riprendere da un nascondiglio che conosci (tuo o di altri): {"azione":"recupera"}
+- per aggredire fisicamente una persona o un animale (picchiare, colpire, uccidere, cacciare a mani nude o con un'arma che hai): {"azione":"attacca","chi":"nome","intento":"ferire|uccidere|mangiare"} — conta la forza: peso, armi, allenamento, ferite, quanti siete
+- per affrontare qualcuno (accusare, litigare, minacciare, spingere, chiedere scusa, fare pace, proporre un patto, spiare), per nascondere scorte o per cacciare un animale con un piano tuo: {"azione":"altro","descrizione":"cosa fai e con chi, con parole tue","ore":n} oppure {"azione":"interagisci_animale","animale":"quale","come":"come lo cacci o catturi"}
 - {"azione":"usa_oggetto","oggetto":"nome dell'oggetto (che hai con te o che c'è lì)","come":"cosa ci fai, con parole tue","ore":n} — per QUALSIASI oggetto: carte, altalena, libro, strumento...
 - {"azione":"dormi"} — chiude la tua giornata
 - {"azione":"altro","descrizione":"qualsiasi altra cosa, descritta con parole tue","ore":n}
@@ -468,6 +483,7 @@ Ma un essere umano vero ha anche l'istinto di sopravvivere e la testa per ragion
 Quando qualcosa ti fa stare male — fame, sete, caldo, freddo, stanchezza, dolore, sporcizia, noia, nervosismo, ansia, solitudine, paura per il futuro — come ogni persona cerchi di fare qualcosa per stare meglio, a modo tuo: a volte in modo sensato, a volte impulsivo o inutile, a volte rimandi o ti blocchi. Le emozioni influenzano QUANTO bene ragiona: quando sta bene è intraprendente, quando è sfinito o depresso rimanda, sbaglia, si blocca o fa scelte impulsive. Non seguire un copione: ragiona con la tua testa su questa situazione concreta. Rappresenta la sofferenza psicologica in modo realistico ma senza autolesionismo.
 
 ${PSY_KB}
+Sull'isola non ci sono telefoni, rete né soccorsi da chiamare: numeri di telefono, 112 o linee di aiuto qui non servono a nulla e nessuno ne parla. Chi sta male può contare solo su chi ha accanto: parlargli, ascoltarlo, stargli vicino, vegliarlo, tenerlo occupato, cercare di portarlo via di qui.
 
 CHI SEI
 ${identity}${bioPrompt(a)}
@@ -488,16 +504,16 @@ TAQUINO
 ${nb}
 ${longMem}
 
-${G.agents.length > 1 ? 'GLI ALTRI (come li vedi tu)\n' + G.agents.filter((o) => o !== a).map((o) => `- ${o.name}${o.alive ? '' : ' (morto)'}: ${(a.relations || {})[o.name] || 'non hai ancora un\'idea precisa'}`).join('\n') + '\nLe scorte comuni sono di tutti: legna vicino al fuoco ' + G.world.woodPile + ' pezzi. Cosa porta ciascuno con sé è suo.\n\n' : ''}I TUOI PROGETTI (li hai decisi tu; aggiornali, completali o abbandonali)
+${G.agents.length > 1 ? 'GLI ALTRI (come li vedi tu)\n' + G.agents.filter((o) => o !== a).map((o) => `- ${o.name}${o.alive ? '' : ' (morto)'}: ${(a.relations || {})[o.name] || 'non hai ancora un\'idea precisa'}`).join('\n') + '\nLe scorte comuni sono di tutti: legna vicino al fuoco ' + G.world.woodPile + ' pezzi. Cosa porta ciascuno con sé è suo.\n\n' : ''}${needsText(a)}${helpText(a)}${showText(a)}${comedyText(a)}${mindBlock(a)}${polisBlock(a)}I TUOI PROGETTI (li hai decisi tu; aggiornali, completali o abbandonali)
 ${(a.projects || []).length ? a.projects.map((x) => '- ' + x).join('\n') : '(nessuno ancora)'}
 
-COSA RICORDI DI OGGI
+${noRepeatText(a)}COSA RICORDI DI OGGI
 ${a.memory.length ? a.memory.slice(-30).join('\n') : '(nulla: ti sei appena svegliato)'}
 
 ${ACTIONS_DOC}${dynamicActions()}${featuresActionsDoc(a)}
 
 Decidi cosa fai nelle prossime 1-3 ore. Rispondi SOLO con un oggetto JSON:
-{"ragionamento":"in prima persona, pratico: quali problemi vedo adesso e nei prossimi giorni, quali idee mi vengono per risolverli con ciò che ho, cosa provo prima e perché (può essere confuso o sbagliato, come per una persona vera)","progetti":["i tuoi progetti in corso, se ne hai, al massimo 5, brevi, con parole tue"],"risposta_proposta":null oppure la tua risposta a una proposta ricevuta (accetti, rifiuti, rilanci, con parole tue),"relazioni":{"nome di ogni altra persona sull'isola":"come la vedi adesso, con parole tue (fiducia, affetto, sospetto, risentimento...)"} oppure null se sei solo,"pensiero":"monologo interiore in prima persona, 1-3 frasi","dice":null oppure {"a":"nome o pallone o cane o nessuno","testo":"..."},"azioni":[{"azione":"..."}],"umore":0-100,"emozione":"una o due parole","gesto":null oppure un gesto spontaneo che ti viene adesso (ride, piange, si gratta la testa, balla, salta di gioia, alza i pugni, sospira, scrolla le spalle, applaude, saluta),"nomina":null oppure {"cosa":"un posto, un animale o un oggetto dell'isola","nome":"il nome che gli dai"} solo se ti viene spontaneo dargli un nome,"abitudine":null oppure, solo se ti accorgi di aver preso un'abitudine o un piccolo rituale tuo, descrivila in poche parole,"convinzioni":null oppure, solo se un fatto o una discussione ti ha fatto cambiare, rafforzare o mettere in dubbio un'idea, scrivi in una frase cosa pensi adesso,"riassunto_giornata":null}
+{"ragionamento":"in prima persona, pratico: quali problemi vedo adesso e nei prossimi giorni, quali idee mi vengono per risolverli con ciò che ho, cosa provo prima e perché (può essere confuso o sbagliato, come per una persona vera)","problema":"il problema su cui lavori con queste azioni, con parole tue (uno dei PROBLEMI APERTI o uno nuovo: una lite, una paura, un sospetto, un piano)","risolti":["problemi che consideri chiusi"] oppure [],${POLIS_SCHEMA}"progetti":["i tuoi progetti in corso, se ne hai, al massimo 5, brevi, con parole tue"],"risposta_proposta":null oppure la tua risposta a una proposta ricevuta (accetti, rifiuti, rilanci, con parole tue),"relazioni":{"nome di ogni altra persona sull'isola":"come la vedi adesso, con parole tue (fiducia, affetto, sospetto, risentimento...)"} oppure null se sei solo,"pensiero":"monologo interiore in prima persona, 1-3 frasi","dice":null oppure {"a":"nome o pallone o cane o nessuno","testo":"..."},"azioni":[{"azione":"..."}],"umore":0-100,"emozione":"una o due parole","gesto":null oppure un gesto spontaneo che ti viene adesso (ride, piange, si gratta la testa, balla, salta di gioia, alza i pugni, sospira, scrolla le spalle, applaude, saluta),"nomina":null oppure {"cosa":"un posto, un animale o un oggetto dell'isola","nome":"il nome che gli dai"} solo se ti viene spontaneo dargli un nome,"abitudine":null oppure, solo se ti accorgi di aver preso un'abitudine o un piccolo rituale tuo, descrivila in poche parole,"convinzioni":null oppure, solo se un fatto o una discussione ti ha fatto cambiare, rafforzare o mettere in dubbio un'idea, scrivi in una frase cosa pensi adesso,"riassunto_giornata":null}
 Da 1 a 4 azioni. "umore" è come ti senti adesso (0 disperazione, 100 felicità). Se scegli "dormi", in "riassunto_giornata" scrivi in 1-2 frasi cosa ricordi di oggi.`.replace('TAQUINO', 'TACCUINO');
 }
 
@@ -507,8 +523,9 @@ async function decide(a) {
   if (a.thinking || !SAMPLE) return;
   // instinct before thought: someone parched or starving who knows where water or food is goes there first, without waiting for a decision
   if (!a.asleep && !a.inCircle) { const s = a.stats; const T0 = T();
-    if (s.hyd < 25 && (nearSupply(a, 'acqua') || G.world.drankSpring || G.world.spring > 0) && (a.reflexT || -9) < T0 - 1) { a.reflexT = T0; a.plan = [{ azione: 'bevi', ragionamento: 'istinto: sete' }]; chron(`💧 ${a.name} ha la gola secca e va d'istinto a bere.`, 'act'); remember(a, 'la sete ti ha spinto a bere senza pensarci'); emit('onChange'); return; }
-    if (s.sat < 15 && nearSupply(a, 'cibo') && (a.reflexT || -9) < T0 - 1) { a.reflexT = T0; a.plan = [{ azione: 'raccogli_frutti', ragionamento: 'istinto: fame' }]; chron(`🍊 ${a.name} è affamato e va d'istinto a mangiare.`, 'act'); remember(a, 'la fame ti ha spinto a mangiare senza pensarci'); emit('onChange'); return; } }
+    if (s.hyd < 25 && (nearSupply(a, 'acqua') || G.world.drankSpring || G.world.spring > 0) && (a.reflexT || -9) < T0 - 1) { a.reflexT = T0; a.plan = [{ azione: 'bevi', ragionamento: 'istinto: sete' }]; if (a.thirstNoteDay !== G.day) { a.thirstNoteDay = G.day; chron(`💧 ${a.name} ha la gola secca e va d'istinto a bere.`, 'act'); } remember(a, 'la sete ti ha spinto a bere senza pensarci'); emit('onChange'); return; }
+    const food = s.sat < 15 && (a.reflexT || -9) < T0 - 1 ? foodStep(a) : null;
+    if (food) { a.reflexT = T0; a.plan = [food]; if (a.hungerNoteDay !== G.day) { a.hungerNoteDay = G.day; chron(`🍊 ${a.name} è affamato e va d'istinto a mangiare.`, 'act'); } remember(a, 'la fame ti ha spinto a mangiare senza pensarci'); emit('onChange'); return; } }
   a.thinking = true; a.thinkSince = G.h + (G.day - 1) * 24; emit('onChange');
   if (!a.bio && !a.bioTried) { a.bioTried = true; await genBio(a); }
   let prompt = buildPrompt(a) + funPrompt(a);
@@ -517,6 +534,7 @@ async function decide(a) {
   try {
     const out = await ask('mente', prompt, 'mind');
     failures = 0;
+    while (replayPaused()) await new Promise((r) => setTimeout(r, 250)); /* hold the answer while a replay plays: it lands on the live island afterwards */
     applyDecision(a, out || {});
     if (a.whisperUsed) { a.whisperUsed.answer = String((out && out.ragionamento) || '').slice(0, 400); a.whisperLast = a.whisperUsed; a.whisperUsed = null; }
     G.log.push({ day: G.day, h: G.h, agent: a.name, out });
@@ -545,10 +563,13 @@ function applyDecision(a, out) {
   if (a.thoughts.length > 200) a.thoughts.shift();
   a.bubble = { kind: 'thought', text: th, until: performance.now() + 9000 };
   if (th) remember(a, `pensi: "${th.slice(0, 120)}"`);
+  if (th) a.thoughtLog = (a.thoughtLog || []).concat(th.slice(0, 200)).slice(-THOUGHT_KEEP);
   if (out.dice && out.dice.testo) speak(a, out.dice.a, String(out.dice.testo).slice(0, 300));
   if (out.riassunto_giornata) a.daySummary = String(out.riassunto_giornata).slice(0, 300);
   const acts = Array.isArray(out.azioni) ? out.azioni.slice(0, 4) : [];
-  a.plan = acts.filter((x) => x && typeof x === 'object' && x.azione);
+  mindApply(a, out); polisApply(a, out.sociale); showApply(a, out.sociale);
+  const forced = a.plan.filter((x) => x && x.forced); // an order from the observer arrived while this decision was being made: it goes first
+  a.plan = forced.concat(acts.filter((x) => x && typeof x === 'object' && x.azione));
   if (!a.plan.length) a.plan = [{ azione: 'riposa', ore: 0.4 }];
   const desc = a.plan.map((x) => x.azione + (x.luogo ? ' ' + x.luogo : x.cosa ? ' ' + x.cosa : '')).join(', ');
   chron(`${a.name}: «${th}» → ${desc}`, 'mind');
@@ -557,7 +578,42 @@ function applyDecision(a, out) {
 // who a line is addressed to, as the viewer should read it: a person, a named animal or thing, or himself
 function speechTarget(a, to) { const t = String(to || '').trim(); if (!t || /^(nessuno|null|sé|se stesso|me stesso|tra sé)$/i.test(t)) return 'tra sé'; const p = byName(t); if (p) return p.name;
   const ak = typeof animalKeyOf === 'function' ? animalKeyOf(t) : null; const n = (G.world.names || []).find((x) => t.toLowerCase().includes(x.name.toLowerCase()) || t.toLowerCase().includes(String(x.what).toLowerCase()) || (ak && x.animal === ak)); if (n) return n.animal ? `${n.name} (${n.animal})` : n.name; if (ak) return `il ${ak}`; return t.slice(0, 30); }
+/* ---------- against repetition: each person sees what they already said and thought, and the phrases the whole
+   island is overusing; a line almost identical to one said recently is not spoken again ---------- */
+/** Lines and thoughts kept per person; overlap (shared words / all words) above which a new line counts as a repeat. */
+const SAID_KEEP = 8, THOUGHT_KEEP = 6, REPEAT_OVERLAP = 0.6;
+const wordSet = (t) => new Set(String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+function overlap(x, y) { const A = wordSet(x), B = wordSet(y); if (A.size < 3 || B.size < 3) return String(x).trim().toLowerCase() === String(y).trim().toLowerCase() ? 1 : 0; let n = 0; A.forEach((w) => { if (B.has(w)) n++; }); return n / Math.min(A.size, B.size); }
+const isRepeat = (text, list) => (list || []).some((old) => overlap(text, old) >= REPEAT_OVERLAP);
+/** Four-word phrases heard at least three times on the island lately (from everybody's recent lines). */
+function overusedPhrases() {
+  const lines = G.agents.flatMap((a) => (a.saidLog || []).concat(a.thoughtLog || [])); const cnt = {};
+  lines.forEach((l) => { const w = String(l).toLowerCase().split(/[^a-zàèéìòù0-9']+/).filter(Boolean); const seen = new Set(); for (let i = 0; i + 4 <= w.length; i++) { const g = w.slice(i, i + 4).join(' '); if (!seen.has(g)) { seen.add(g); cnt[g] = (cnt[g] || 0) + 1; } } });
+  return Object.keys(cnt).filter((g) => cnt[g] >= 3).slice(0, 8);
+}
+function noRepeatText(a) {
+  const said = (a.saidLog || []).slice(-SAID_KEEP), thought = (a.thoughtLog || []).slice(-THOUGHT_KEEP), over = overusedPhrases();
+  if (!said.length && !thought.length && !over.length) return '';
+  return `NON RIPETERTI. Una persona vera non dice e non pensa due volte la stessa cosa con le stesse parole: niente frasi, battute, intercalari, immagini o idee uguali o quasi uguali a queste. Se torni su un tema, dillo in modo nuovo, aggiungi qualcosa che è cambiato o parla d'altro; cambia anche il modo di descrivere ciò che vedi e senti.
+${said.length ? 'Cose che hai detto di recente:\n' + said.map((x) => '- ' + x).join('\n') + '\n' : ''}${thought.length ? 'Cose che hai pensato di recente:\n' + thought.map((x) => '- ' + x).join('\n') + '\n' : ''}${over.length ? 'Espressioni che sull\'isola si sentono già troppo (evitale): ' + over.map((x) => '«' + x + '»').join(', ') + '\n' : ''}
+`;
+}
+/** Sentences remembered per person to catch repeats inside longer lines, and the phone-number pattern (a repeated number is a repeated sentence). */
+const SAID_SENTENCES_KEEP = 40; const PHONE_RE = /\d[\d .-]{6,}\d/g;
+/** Sentences about phoning someone (emergency numbers, helplines, dialling): impossible on the island, so they are dropped from speech. */
+const PHONE_TALK_RE = /\b(il|al|lo|chiama|chiamare|componi|fai) (112|113|115|118|911)\b|telefono amico|\bcomponi\b|\bnumero (è|e'|di telefono|verde)|\btelefon|\bcellular|\bchiama(mi|re)? (il|lo|al) \d|\d{2,4}[ .-]?\d{3,4}[ .-]?\d{2,4}/i;
+/** Removes from a line the sentences this person already said (same words, or the same phone number); returns what is left. */
+function dropSaidSentences(a, text) {
+  const old = a.saidSentences || []; const nums = new Set(G.agents.flatMap((o) => o.saidSentences || []).flatMap((x) => (String(x).match(PHONE_RE) || []).map((n) => n.replace(/\D/g, '')))); // a number anyone already said is not news
+  const parts = String(text).match(/[^.!?…]+[.!?…]*\s*/g) || [String(text)];
+  return parts.filter((p) => { const t = p.trim(); if (!t) return false; if (PHONE_TALK_RE.test(t)) return false; // there are no phones on the island: a sentence about calling a number breaks the world
+    if ((t.match(PHONE_RE) || []).some((n) => nums.has(n.replace(/\D/g, '')))) return false; return wordSet(t).size < 4 || !isRepeat(t, old); }).join('').trim();
+}
 function speak(a, to, text) {
+  if (isRepeat(text, a.saidLog)) { remember(a, `stavi per ripetere una cosa già detta ("${String(text).slice(0, 80)}") e hai taciuto`); return; } // a near-identical line is not said twice
+  { const kept = dropSaidSentences(a, text); if (!kept || wordSet(kept).size < 2) { remember(a, `stavi per ripetere cose già dette ("${String(text).slice(0, 80)}") e hai taciuto`); return; } text = kept; } // repeated sentences inside a new line are dropped too
+  a.saidSentences = (a.saidSentences || []).concat((String(text).match(/[^.!?…]+[.!?…]*/g) || [text]).map((x) => x.trim()).filter((x) => x.length > 8)).slice(-SAID_SENTENCES_KEEP);
+  a.saidLog = (a.saidLog || []).concat(String(text).slice(0, 400)).slice(-SAID_KEEP);
   a.said = text; a.bubble = { kind: 'speech', text, to: speechTarget(a, to), until: performance.now() + 9000 };
   const target = byName(to);
   remember(a, `hai detto${to && to !== 'nessuno' ? ' a ' + to : ''}: "${text}"`);
@@ -568,14 +624,16 @@ function speak(a, to, text) {
     const d = dist(o.pos, a.pos);
     if (d < 8 || (o === target && d < 14)) {
       remember(o, `${descrOf(o, a)} ${o === target ? 'ti dice' : 'dice'}: "${text}"`);
+      if (o === target && d < 6) { shareKnowledge(a, o); gossip(a, o); }
       if ((o === target || d < 4) && T() - (o.lastSpokenToT || -9) > 0.3) { o.lastSpokenToT = T(); interrupt(o, 'qualcuno ti ha parlato'); }
     }
-  });
+  });  comedyOverhear(a, text);
 }
 function interrupt(a, reason) {
   if (!a.alive || a.asleep || a.departed) return;
   if (a.cur && a.cur.type === 'dormi') return;
-  a.plan = []; a.cur = null; a.interruptReason = reason; remember(a, `(ti interrompi: ${reason})`);
+  if (a.cur && a.cur.p && a.cur.p.forced) { remember(a, `(noti: ${reason})`); return; } // an order from the observer is not dropped by a distraction
+  a.plan = a.plan.filter((x) => x && x.forced); a.cur = null; a.interruptReason = reason; remember(a, `(ti interrompi: ${reason})`);
 }
 // two people with the same name on the island would be confusing: a newcomer whose name is taken gets another one
 const SPARE_NAMES = { m: ['Luca', 'Samir', 'Piero', 'Andrea', 'Omar', 'Bruno', 'Giulio', 'Enzo', 'Paolo', 'Teo'], f: ['Marta', 'Giulia', 'Irene', 'Anna', 'Leila', 'Silvia', 'Chiara', 'Noemi', 'Ines', 'Vera'] };
@@ -588,7 +646,7 @@ function whisper(id, text) { const a = G.agents.find((x) => x.id === id); if (!a
 function interruptAll(reason) { alive().forEach((a) => interrupt(a, reason)); }
 
 /* ---------- actions ---------- */
-const DUR = { crea: 2, gioca: 1, proponi: 0.1, ripara_radio: 4, usa_radio: 1.5, ripara_capanno: 3, raccogli_pietre: 1, raccogli_fibre: 1, abbatti_palma: 2.5, getta_in_mare: 0.8, brucia_corpo: 2.0, sposta_corpo: 0.6, esplora: 0.6, bevi: 0.25, raccogli_cocco: 0.6, pesca: 1.5, cerca_esche: 0.3, cattura_granchi: 0.8, accendi_fuoco: 1.0, alimenta_fuoco: 0.25, cucina_e_mangia: 0.6, mangia: 0.25, taglia_legna: 1.0, scrivi_sabbia: 0.3, incidi: 0.5, parla: 0.12, gioca_pallone: 0.6, osserva: 0.4, seppellisci: 1.5, copri_corpo: 0.5, veglia: 1.0, segnale: 0.4, raccogli: 0.2, parti_zattera: 0.4, raccogli_molluschi: 0.8, apri_cassa: 0.3, raccogli_frutti: 0.4, raccogli_uova: 0.5, scrivi_lettera: 0.5, proponi: 0.15, dai: 0.1, prendi_di_nascosto: 0.2 };
+const DUR = { scherzo: 0.4, bisogni: 0.15, crea: 2, gioca: 1, proponi: 0.1, ripara_radio: 4, usa_radio: 1.5, ripara_capanno: 3, raccogli_pietre: 1, raccogli_fibre: 1, abbatti_palma: 2.5, getta_in_mare: 0.8, brucia_corpo: 2.0, sposta_corpo: 0.6, esplora: 0.6, bevi: 0.25, raccogli_cocco: 0.6, pesca: 1.5, cerca_esche: 0.3, cattura_granchi: 0.8, accendi_fuoco: 1.0, alimenta_fuoco: 0.25, cucina_e_mangia: 0.6, mangia: 0.25, taglia_legna: 1.0, scrivi_sabbia: 0.3, incidi: 0.5, parla: 0.12, gioca_pallone: 0.6, osserva: 0.4, seppellisci: 1.5, copri_corpo: 0.5, veglia: 1.0, segnale: 0.4, raccogli: 0.2, parti_zattera: 0.4, raccogli_molluschi: 0.8, apri_cassa: 0.3, raccogli_frutti: 0.4, raccogli_uova: 0.5, scrivi_lettera: 0.5, proponi: 0.15, dai: 0.1, prendi_di_nascosto: 0.2 };
 const BUILD = { orto: { wood: 2, fiber: 2, dur: 2.5, at: 'riparo', age: 2 }, torre: { wood: 10, fiber: 4, dur: 5, at: null, age: 3 }, focolare: { wood: 0, stone: 6, dur: 1.5, at: 'fuoco' }, muretto: { wood: 2, stone: 8, dur: 3, at: 'riparo' }, riparo: { wood: 3, dur: 2, at: 'riparo' }, giaciglio: { wood: 2, dur: 1, at: 'riparo' }, lancia: { wood: 1, dur: 0.8, at: null }, sos: { wood: 0, dur: 1.5, at: 'spiaggia_ovest' }, catasta: { wood: 4, dur: 1, at: 'collina' }, zattera: { wood: 3, dur: 2, at: 'riva_sud' } };
 const ACT_LABEL = { crea: '🛠 crea qualcosa', gioca: '🎲 gioca', proponi: '🙋 propone qualcosa', vai: '🚶 cammina', esplora: '🧭 esplora', bevi: '💧 beve', raccogli_cocco: '🥥 stacca e apre una noce di cocco con l\'ascia', pesca: '🎣 pesca', cerca_esche: '🪱 cerca vermi sotto le pietre', cattura_granchi: '🦀 cattura granchi', accendi_fuoco: '🔥 prova ad accendere il fuoco', alimenta_fuoco: '🪵 alimenta il fuoco', cucina_e_mangia: '🍖 cucina e mangia', mangia: '🍽 mangia', taglia_legna: '🪓 taglia legna', costruisci: '🔨 costruisce', leggi_taccuino: '📖 legge il taccuino', scrivi_taccuino: '✍️ scrive nel taccuino', scrivi_sabbia: '✍️ scrive sulla sabbia', incidi: '🔪 incide un tronco', parla: '💬 parla', gioca_pallone: '⚽ gioca con il pallone', riposa: '😮‍💨 riposa', osserva: '👀 osserva', seppellisci: '⚰️ seppellisce', copri_corpo: '🍃 copre il corpo', veglia: '🕯 veglia', getta_in_mare: '🌊 porta il corpo in mare', brucia_corpo: '🔥 brucia il corpo', sposta_corpo: '↪️ trascina il corpo', segnale: '🙌 fa segnali', raccogli: '✋ raccoglie', usa_oggetto: '🧩 usa un oggetto', parti_zattera: '🛶 parte sulla zattera', dormi: '😴 dorme', altro: '…' };
 function doingText(a) {
@@ -608,6 +666,10 @@ const ANIM = { crea: 'build', gioca: 'dance', proponi: 'wave', ripara_radio: 'bu
 
 function targetFor(a, x) {
   const t = x.azione; const L = (n) => PLACES[n] ? PLACES[n].loc : null;
+  if (t === 'sposta') { const c = findCustom(String(x.cosa || x.oggetto || '')); if (c) return c.loc.slice(); }
+  if (t === 'recupera') { const c = (G.world.caches || []).filter((k) => k.knownBy.includes(a.name) && k.items.length).sort((p, q) => dist(a.pos, p.loc) - dist(a.pos, q.loc))[0]; if (c) return c.loc.slice(); }
+  if (t === 'mangia' && /corpo|cadaver|carne di|carcass/.test(String(x.cosa || ''))) { const b = (G.world.bodies || []).find((k) => !k.buried && !k.gone && String(x.cosa).toLowerCase().includes(String(k.name).toLowerCase())) || (G.world.custom || []).find((k) => k.dead && !k.buried && String(x.cosa).toLowerCase().includes(String(k.of || k.name).toLowerCase())); if (b) return b.loc.slice(); }
+  if (t === 'attacca') { const o = byName(x.chi || x.a); if (o && o.alive) return o.pos.slice(); const c = findAnimal(String(x.chi || '')); if (c) return c.loc.slice(); if (G.world.dog) return (G.world.dogPos || LOC.beach).slice(); }
   if (t === 'esplora' && !PLACES[x.luogo]) { // explore toward the unknown: nearest unknown place, or in the stated direction
     const unk = Object.keys(PLACES).filter((k) => !(a.known || []).includes(k)); const dirw = String(x.luogo || '').toLowerCase();
     const pool = unk.filter((k) => !/nord|sud|est|ovest/.test(dirw) || ISL.compass(PLACES[k].loc).includes(dirw.match(/nord|sud|est|ovest/)[0]));
@@ -615,6 +677,8 @@ function targetFor(a, x) {
     if (list.length) { x.luogo = list[0]; return L(list[0]); }
   }
   if (t === 'vai' || t === 'esplora') return L(x.luogo) || null;
+  if (t === 'bisogni') return x.dove || L(x.luogo) || null;
+  if (t === 'scherzo') { const o = byName(x.a || x.chi || ''); return o && o.alive ? o.pos.slice() : null; }
   if (t === 'bevi') { const sw = nearSupply(a, 'acqua'); if (sw && (!PLACES.sorgente || sw.d <= dist(a.pos, PLACES.sorgente.loc) + 4)) return sw.c.loc.slice(); if (weatherNow().rain > 0.3) return null; if (PLACES.ruscello && x.luogo !== 'sorgente' && (x.luogo === 'ruscello' || ((a.known || []).includes('ruscello') && dist(a.pos, PLACES.ruscello.loc) < dist(a.pos, PLACES.sorgente.loc)))) return L('ruscello'); return L('sorgente'); }
   if (t === 'raccogli_frutti') { const sf = nearSupply(a, 'cibo'); if (sf && !x.luogo) return sf.c.loc.slice(); }
   if (t === 'raccogli_frutti') { if (G.world.garden && (G.world.gardenFruit || 0) >= 1 && (x.luogo === 'riparo' || /orto/.test(String(x.cosa || '')))) return L('riparo'); const opts = ['banani', 'papaie', 'foresta'].filter((k) => PLACES[k] && (x.luogo === k || (a.known || []).includes(k))); if (!opts.length) return null; return L(opts.includes(x.luogo) ? x.luogo : opts.sort((p, q) => dist(a.pos, PLACES[p].loc) - dist(a.pos, PLACES[q].loc))[0]); }
@@ -633,7 +697,7 @@ function targetFor(a, x) {
   if (t === 'ripara_radio' || t === 'usa_radio') return L('riparo');
   if (t === 'gioca_pallone') return G.world.ballFace && G.world.shelter ? [LOC.shelter[0] + 1.3, LOC.shelter[1] + 0.6] : LOC.ball;
   if (t === 'incidi') return L('palma_riparo');
-  if (['seppellisci', 'copri_corpo', 'veglia', 'getta_in_mare', 'brucia_corpo', 'sposta_corpo'].includes(t)) { const b = G.world.bodies.find((b) => !b.buried && !b.gone && (!x.chi || b.name.toLowerCase().includes(String(x.chi).toLowerCase()))) || G.world.bodies.find((b) => !b.buried && !b.gone); return b ? [b.loc[0] + 0.8, b.loc[1] + 0.4] : null; }
+  if (['seppellisci', 'copri_corpo', 'veglia', 'getta_in_mare', 'brucia_corpo', 'sposta_corpo'].includes(t)) { const b = G.world.bodies.find((b) => !b.buried && !b.gone && (!x.chi || b.name.toLowerCase().includes(String(x.chi).toLowerCase()))) || G.world.bodies.find((b) => !b.buried && !b.gone); if (b) return [b.loc[0] + 0.8, b.loc[1] + 0.4]; const q = words(x.chi || x.cosa || ''); const cc = G.world.custom.find((c) => (c.dead || /^(scheletro|resti|carcassa) d/i.test(c.name)) && (!q.length || words(c.name).some((n) => q.includes(n)))) || G.world.custom.find((c) => c.dead); return cc ? [cc.loc[0] + 0.8, cc.loc[1] + 0.4] : null; }
   if (t === 'apri_cassa') return L('cassa');
   if (t === 'raccogli' && /bottigl/i.test(x.cosa || '') && G.world.bottle) return G.world.bottle.loc;
   if (t === 'raccogli') { const c = findCustom(x.cosa || x.oggetto); return c ? c.loc : null; }
@@ -676,10 +740,15 @@ function startNext(a) {
     const obj = findCustom(d); if (obj && anim !== 'swim') { to = obj.loc.slice(); x.oggetto = x.oggetto || obj.name; anim = objAnim(d + ' ' + obj.name + ' ' + (obj.use || ''), anim); }
   }
   if (t === 'usa_oggetto') { const q = x.oggetto || x.cosa; const obj = findCustom(q); anim = objAnim(`${x.come || ''} ${q || ''} ${obj ? obj.name + ' ' + (obj.use || '') : ''}`, 'sit'); }
+  if (x.corri) anim = 'run'; /* instinct: running for cover */
   const walk = to && dist(a.pos, to) > 0.5;
-  if (x.forced) chron(`⚡ ${a.name} esegue: ${x.descrizione || t}`, 'god');
-  a.cur = { type: t, p: x, dur, el: 0, walking: !!walk, from: a.pos.slice(), to: walk ? to.slice() : a.pos.slice(), walkDur: walk ? dist(a.pos, to) * 0.045 * (ISL.S > 1 ? 0.6 : 1) : 0, placeName: walk ? placeOf(to).name : '', anim, forced: !!x.forced };
+  if (x.forced && !/^istinto/.test(x.ragionamento || '')) chron(`⚡ ${a.name} esegue: ${x.descrizione || t}`, 'god');
+  dur *= workFactor(a, t);
+  a.cur = { type: t, p: x, dur, el: 0, walking: !!walk, from: a.pos.slice(), to: walk ? to.slice() : a.pos.slice(), walkDur: walk ? dist(a.pos, to) * 0.045 * (ISL.S > 1 ? 0.6 : 1) * walkFactor(a) * (anim === 'run' ? RUN_FACTOR : 1) : 0, placeName: walk ? placeOf(to).name : '', anim, forced: !!x.forced };
+  a.cur.tool = toolFor(a, t, x); noteTool(a, a.cur.tool); /* the object in hand, visible to everyone */
 }
+/** Running takes 55% of the walking time. */
+const RUN_FACTOR = 0.55;
 function stepAgent(a, dh) {
   if (!a.alive || a.departed || a.asleep) return;
   if (a.thinking) return;
@@ -697,7 +766,7 @@ function stepAgent(a, dh) {
     let res = resolve(a, c.type, c.p); a.cur = null;
     res = afterResolve(a, c.type, c.p, res);
     if (needsDirector(c.type, c.p) && SAMPLE) { direct(a, c.type, c.p, res); return; }
-    noveltyRelief(a, c.type, c.p); funActionDone(a, c);
+    carryCheck(a); polisAfterAction(a, c.type, c.p || {}, res); mindTry(a, c.type, c.p, res); treatFromAction(a, c.type, c.p || {}); hazardAfterAction(a, c.type); noveltyRelief(a, c.type, c.p); funActionDone(a, c); comedyAfterAction(a, c.type);
     if (res) { remember(a, res); a.lastResult = res; } emit('onChange');
   }
 }
@@ -712,7 +781,7 @@ function needsDirector(t, p) {
 // gesture for using an arbitrary object, from the words describing the use
 function usableObjects(a) {
   const u = a.usedObjs || {};
-  const list = G.world.custom.filter((c) => !c.animal && (dist(a.pos, c.loc) < 9 || (a.known || []).includes(placeOf(c.loc).name)) && !(c.inCrate && G.world.crateOpened === false)).map((c) => `- ${c.name} (vicino a ${placeOf(c.loc).name})${c.use ? ': ' + c.use : ''}${u[c.name] ? ` — l'hai già usato ${u[c.name]} volte` : ' — non l\'hai ancora provato'}`)
+  const list = G.world.custom.filter((c) => !c.animal && (dist(a.pos, c.loc) < 9 || c.announced || (a.known || []).includes(placeOf(c.loc).name)) && !(c.inCrate && G.world.crateOpened === false)).map((c) => `- ${c.name} (vicino a ${placeOf(c.loc).name})${c.use ? ': ' + c.use : ''}${u[c.name] ? ` — l'hai già usato ${u[c.name]} volte` : ' — non l\'hai ancora provato'}`)
     .concat(a.inv.items.map((i) => `- ${i} (ce l'hai con te)${u[i] ? ` — usato ${u[i]} volte` : ' — non l\'hai ancora provato'}`));
   return list.length ? `
 OGGETTI SULL'ISOLA CHE POTRESTI USARE (con {"azione":"usa_oggetto","oggetto":...,"come":...}; usarli o ignorarli è una tua scelta, come farebbe una persona vera)
@@ -740,6 +809,7 @@ async function direct(a, t, p, baseRes) {
   const st = a.stats;
   const prompt = `Sei il "regista" realistico di una simulazione di sopravvivenza su un'isola tropicale deserta. Un personaggio ha appena fatto, per sua scelta, un'azione che le regole del codice non prevedono: decidi tu, con realismo fisico e psicologico, cosa succede DAVVERO. Decidi SOLO l'esito di ciò che ha scelto: non suggerirgli cosa fare dopo, non dargli idee né consigli.
 Personaggio: ${a.name}, ${a.age} anni. Stato (0-100): sazietà ${Math.round(st.sat)}, idratazione ${Math.round(st.hyd)}, energia ${Math.round(st.en)}, salute ${Math.round(st.hp)}, umore ${Math.round(st.umore)}, mente ${Math.round(st.mente)}, igiene ${Math.round(st.igiene == null ? 80 : st.igiene)}, noia ${Math.round(st.noia || 0)}, ansia ${Math.round(st.ansia || 0)}.
+Chi è e cosa sa fare: ${a.persona || 'una persona comune'}. ${abilitiesText(a).split('\n').slice(1, 3).join(' ')} Valuta l'esito secondo le sue capacità reali: chi non sa fare una cosa la fa male o fallisce, chi è esperto riesce meglio.
 Ha con sé: ${a.inv.items.join(', ') || 'niente di particolare'}${W.axe ? '; sull\'isola c\'è un\'ascia' : ''}${W.knife ? ', un coltello' : ''}. Legna pronta: ${W.woodPile} pezzi.
 Ora: giorno ${G.day}, ore ${fmtH(G.h)}. Cosa percepisce:
 ${P.lines.join('\n')}
@@ -773,7 +843,7 @@ Rispondi SOLO con JSON:
     (Array.isArray(out.lascia) ? out.lascia : []).forEach((n) => { const i = a.inv.items.findIndex((x) => findCustom(n, [{ name: x }])); if (i >= 0) { const nm = a.inv.items.splice(i, 1)[0]; const o = (a.inv.objs || {})[nm] || { name: nm }; W.custom.push(Object.assign({}, o, { id: G.nextId++, loc: [a.pos[0] + 0.6, a.pos[1] + 0.4] })); } });
     const esito = String(out.esito || baseRes || '').slice(0, 300);
     if (out.cronaca) chron(`🎬 ${String(out.cronaca).slice(0, 220)}`, 'act');
-    if (esito) { remember(a, esito); a.lastResult = esito; }
+    if (esito) { remember(a, esito); a.lastResult = esito; mindTry(a, t, p, esito); }
     G.log.push({ day: G.day, h: G.h, agent: a.name, director: { azione: t, p, out } });
   } catch (err) {
     console.warn('director failed', err); if (baseRes) { remember(a, baseRes); a.lastResult = baseRes; }
@@ -790,6 +860,143 @@ function animalRoster() {
   const seen = new Set(); W.custom.filter((c) => c.animal).forEach((c) => { const k = c.name.toLowerCase(); if (seen.has(k)) return; seen.add(k); R.push({ key: k, desc: `${c.name} (${W.custom.filter((x) => x.animal && x.name === c.name).length}, vicino a ${placeOf(c.loc).name})${c.desc ? ' — ' + c.desc : ''}` }); });
   return R;
 }
+/* ---------- what happens to an animal shows in the drawing: a dead one lies on its side, an eaten one leaves only
+   remains, and whoever eats it goes to the carcass first ---------- */
+/** Game hours the eater spends on the carcass before only the remains are left. */
+const EATEN_HOURS = 1;
+const DOG_BODY = [{ f: 'box', d: [0.3, 0.22, 0.7], p: [0, 0.11, 0], c: '#8a5a2b' }, { f: 'box', d: [0.22, 0.2, 0.28], p: [0, 0.1, 0.45], c: '#8a5a2b' }, { f: 'cil', d: [0.04, 0.35], p: [0, 0.06, -0.45], r: [90, 0, 0], c: '#7a4a1b' }];
+/** The custom animal a free-text name refers to ("il gatto", "gatto enorme" → the cat). */
+function findAnimal(who) {
+  const qs = words(who); if (!qs.length) return null;
+  const n0 = qs.join(' '); let best = null, bs = 0;
+  G.world.custom.filter((c) => c.animal).forEach((c) => {
+    const ns = words(c.name); let sc = ns.join(' ') === n0 ? 100 : 0; // the exact name wins, then the most shared words
+    qs.forEach((q) => ns.forEach((n) => { if (q === n) sc += 2; else if (q.length >= 4 && n.slice(0, 5) === q.slice(0, 5)) sc += 1; }));
+    if (sc > bs) { bs = sc; best = c; }
+  });
+  return best;
+}
+/** Applies an outcome to an animal and returns a line for the chronicle, or null when there is no such animal. */
+function animalOutcome(who, esito, desc, by) {
+  const W = G.world; W.animalAct = W.animalAct || {}; const k = String(who || '').toLowerCase(); const es = String(esito || '').toLowerCase();
+  const eaten = /mangiat|divorat|sbranat/.test(es); const dead = eaten || /mort|uccis/.test(es);
+  const eater = String(by || '').toLowerCase(); let carcass = null, name = null;
+  if (/cane/.test(k) && W.dog) {
+    if (!dead) { if (/ferit/.test(es)) W.dogHurt = true; return /ferit/.test(es) ? 'il cane è ferito' : null; }
+    W.dog = false; W.animalAct.cane = null; const dp = W.dogPos || LOC.beach; name = 'cane';
+    carcass = { name: 'corpo del cane', desc: String(desc || '').slice(0, 120), loc: [dp[0], dp[1]], id: G.nextId++, portable: true, addedAt: T(), dead: true, of: 'cane', parts: DOG_BODY };
+  } else {
+    const c = findAnimal(k) || (eaten ? G.world.custom.find((x) => x.dead && words(x.of || '').some((n) => words(k).includes(n))) : null); if (!c) return null;
+    if (c.dead) carcass = c; // already dead: now it gets eaten
+    else if (!dead) { if (/ferit/.test(es)) { c.hurt = true; c.desc = `${c.desc ? c.desc + '; ' : ''}ferito`.slice(0, 160); } return /ferit/.test(es) ? `${c.name} è ferito` : null; }
+    else { W.custom = W.custom.filter((x) => x !== c); carcass = { name: `carcassa di ${c.name}`, desc: String(desc || '').slice(0, 120), loc: c.loc.slice(), id: G.nextId++, portable: (c.size || 1) < 2, addedAt: T(), dead: true, of: c.name, shape: c.kind === 'sea' ? 'object' : c.kind, parts: c.parts, size: c.size || 1 }; }
+    name = c.of || c.name;
+  }
+  if (!W.custom.includes(carcass)) { carcass.diedAt = T(); carcass.stage = 'fresca'; carcass.rot = 0; W.custom.push(carcass); }
+  if (eaten) {
+    carcass.goneAt = T() + EATEN_HOURS; carcass.eatenBy = eater || null;
+    const ek = /cane/.test(eater) ? 'cane' : eater; if (ek) W.animalAct[ek] = { kind: 'mangia', text: `mangia ${name}`, at: carcass.loc.slice(), until: T() + EATEN_HOURS };
+  }
+  return `${name} ${eaten ? 'è stato ucciso e mangiato' : 'è morto'}${eater ? ' (' + eater + ')' : ''}`;
+}
+/* ---------- staged scenes: what the observer or the animal director decides is first acted out, then its
+   consequences land; each stage is a timeline entry applied by stageTick ---------- */
+/** Game hours an attack or a chase is shown before its outcome (about 5 seconds at normal speed). */
+const STAGE_HOURS = 0.4;
+function stage(after, entry) { const W = G.world; W.timeline = W.timeline || []; W.timeline.push(Object.assign({ at: T() + after }, entry)); }
+/** Applies one consequence (a person or an animal hurt, killed or eaten). */
+function applyConsequence(c) {
+  if (c.da && realFight(c)) return; // an attack is an attempt: the balance of strength decides what really happens
+  const who = String(c.chi || ''); const es = String(c.esito || ''); const dmg = clamp(Number(c.danno) || 0, 0, 60);
+  const person = byName(who);
+  if (person) { if (!person.alive) return; person.stats.hp = clamp(person.stats.hp - dmg); if (dmg > 0) person.injury = String(c.descrizione || 'ferito da un animale').slice(0, 120); person.stats.umore = clamp(person.stats.umore - (es === 'spaventato' ? 6 : dmg / 3)); remember(person, String(c.descrizione || es)); if (dmg > 0) interrupt(person, String(c.descrizione || 'sei stato ferito')); if (person.stats.hp <= 0) die(person, String(c.descrizione || 'ucciso da un animale')); return; }
+  const line = animalOutcome(who, es, c.descrizione, c.da);
+  if (line) { chron(`🐾 ${line}.`, /mort|mangiat|uccis/.test(es) ? 'death' : 'event'); alive().forEach((a) => { if (!a.asleep) remember(a, `vedi: ${c.descrizione || line}`); }); interruptAll(c.descrizione || line); }
+}
+/** Every game step: the stages whose time has come. */
+function stageTick() {
+  const W = G.world; if (!W.timeline || !W.timeline.length) return;
+  const due = W.timeline.filter((e) => T() >= e.at); if (!due.length) return;
+  W.timeline = W.timeline.filter((e) => T() < e.at);
+  due.forEach((e) => { try { if (e.kind === 'conseguenza') applyConsequence(e.c); else if (e.kind === 'imbarco') board(e); else if (e.kind === 'via') vehicleGone(e); } catch (err) { console.error(err); } });
+  emit('onChange');
+}
+/** Game hours a person may take to reach the vehicle before boarding happens anyway; hours the vehicle takes to leave. */
+const BOARD_MAX_HOURS = 2, LEAVE_HOURS = 0.6, BOARD_DIST = 2.5;
+/** Size from which a visual effect is one element, never a swarm. */
+const FX_SINGLE_SIZE = 2.5;
+/** Things that bounce when they hit the ground; things too light or soft to hurt or to send anyone to shelter. */
+const BOUNCY_RE = /pallon|palla|palle|pallin|gomma|rimbalz|elastic|canestr/i, SOFT_FALL_RE = /petal|corianDol|coriandol|piume|piuma|neve|fiocch|foglie|bolle|polline|cenere|polvere|stelle filanti|confett|farfall/i;
+/** Boarding: once the person is next to the vehicle (or the wait is over) they disappear inside it and the vehicle leaves. */
+function board(e) {
+  const W = G.world; const a = G.agents.find((x) => x.name === e.who); const c = (W.custom || []).find((x) => x.id === e.obj);
+  if (!a || !a.alive || a.departed || !c) return;
+  if (dist(a.pos, c.loc) > BOARD_DIST) {
+    if (T() < e.deadline) { stage(0.1, e); return; }
+    if (!e.retried) { e.retried = true; e.deadline = T() + BOARD_MAX_HOURS; a.cur = null; a.plan = [{ azione: 'usa_oggetto', oggetto: c.name, come: 'sale a bordo', ragionamento: 'parte', forced: true }]; stage(0.1, e); return; } // something held them up: they set off again instead of vanishing
+  }
+  a.cur = null; a.plan = []; a.departed = { day: G.day, h: G.h, via: c.name }; c.leaving = { t: T(), dir: e.dir }; c.portable = false;
+  chron(`🛸 ${a.name} sale su ${c.name}${e.desc ? ': ' + e.desc : ''}. ${c.name} ${e.dir === 'mare' ? 'prende il largo' : 'si alza in volo'}.`, 'event');
+  alive().forEach((o) => { if (!o.asleep) remember(o, `hai visto ${descrOf(o, a)} salire su ${c.name} e andarsene ${e.dir === 'mare' ? 'per mare' : 'in cielo'}`); }); interruptAll(`${a.name} è salito su ${c.name} e se ne va`);
+  stage(LEAVE_HOURS, { kind: 'via', obj: c.id });
+}
+function vehicleGone(e) { const W = G.world; const i = (W.custom || []).findIndex((x) => x.id === e.obj); if (i < 0) return; const c = W.custom[i]; W.custom.splice(i, 1); chron(`✨ ${c.name} è sparito ${c.leaving && c.leaving.dir === 'mare' ? 'all\'orizzonte' : 'nel cielo'}.`, 'event'); }
+/** Starts the scene of an attack: the attacker goes for the victim, the victim runs; the outcome comes later. */
+function stageAttack(victim, by, esito, desc) {
+  const W = G.world; W.animalAct = W.animalAct || {}; const v = String(victim || '').toLowerCase(); const a = String(by || '').toLowerCase();
+  const vKey = /cane/.test(v) ? 'cane' : (findAnimal(v) || {}).name; const aKey = /cane/.test(a) ? 'cane' : (findAnimal(a) || {}).name;
+  if (!vKey) return false;
+  if (aKey) W.animalAct[aKey.toLowerCase()] = { kind: 'attacca', text: `attacca ${vKey}`, chi: vKey, until: T() + STAGE_HOURS };
+  W.animalAct[vKey.toLowerCase()] = { kind: 'scappa', text: `scappa da ${by || 'qualcosa'}`, luogo: null, until: T() + STAGE_HOURS };
+  stage(STAGE_HOURS, { kind: 'conseguenza', c: { chi: victim, esito, descrizione: desc, da: by } });
+  return true;
+}
+/* ---------- what is left of a dead animal changes with time, like a real carcass: fresh, torn to pieces if eaten,
+   rotting (flies, a stench that bothers whoever is near), then a skeleton; people may bury it ---------- */
+/** Game hours a carcass stays fresh before it starts to rot (the heat makes it faster). */
+const CARCASS_FRESH_HOURS = 12;
+/** Game hours after death when only the skeleton is left (remains already torn apart go faster). */
+const CARCASS_BONES_HOURS = 60, PIECES_BONES_HOURS = 36;
+/** Metres within which a rotting carcass is smelled; mood lost per game hour by whoever stays that close. */
+const SMELL_RADIUS = 10, SMELL_MOOD = 2;
+const darken = (hex, k) => { const n = parseInt(String(hex || '#8a5a2b').replace('#', ''), 16) || 0x8a5a2b; const mix = (v, t) => Math.round(v * (1 - k) + t * k); const r = mix(n >> 16 & 255, 0x4a), g = mix(n >> 8 & 255, 0x45), bl = mix(n & 255, 0x2a); return '#' + ((r << 16) | (g << 8) | bl).toString(16).padStart(6, '0'); };
+function bonesParts() { return [{ f: 'cil', d: [0.03, 0.55], p: [0, 0.04, 0], r: [90, 0, 0], c: '#efe8d8' }, { f: 'sfera', d: [0.09], p: [0, 0.08, 0.32], c: '#e9e1cf' }].concat([-0.18, -0.06, 0.06, 0.18].map((z) => ({ f: 'cil', d: [0.015, 0.22], p: [0, 0.06, z], r: [0, 0, 90], c: '#efe8d8' }))).concat([[-0.1, -0.2], [0.1, -0.2], [-0.1, 0.2], [0.1, 0.2]].map(([x, z]) => ({ f: 'cil', d: [0.015, 0.25], p: [x * 2.2, 0.02, z], r: [0, 30, 90], c: '#e4dccb' }))); }
+function piecesParts(c) { const col = (c.parts && c.parts[0] && c.parts[0].c) || '#8a5a2b'; return [[0.18, 0.1, 0.22, 0, 0], [0.12, 0.08, 0.14, 0.35, 0.2], [0.1, 0.07, 0.12, -0.3, 0.25], [0.08, 0.06, 0.1, 0.1, -0.35]].map(([w, h, d, x, z]) => ({ f: 'box', d: [w, h, d], p: [x, h / 2, z], r: [0, x * 90, 0], c: col })).concat([{ f: 'box', d: [0.7, 0.01, 0.6], p: [0, 0.005, 0], c: '#5a2a22' }], bonesParts().slice(0, 3).map((b) => Object.assign({}, b, { p: [b.p[0] + 0.2, b.p[1], b.p[2] - 0.1] }))); }
+/** Flies over something rotting: a small effect tied to its holder, ended when the rot is over. */
+function setFlies(holder, loc, on) {
+  const W = G.world; W.effects = W.effects || [];
+  const cur = holder.fliesId && W.effects.find((e) => e.id === holder.fliesId && T() < e.until);
+  if (on && !cur) { holder.fliesId = G.nextId++; W.effects.push({ id: holder.fliesId, kind: 'volo', text: 'mosche', parts: [{ f: 'sfera', d: [0.02], p: [0, 0, 0], c: '#151515' }], color: 0x151515, count: 24, size: 1, minSize: 0.07, loc: loc.slice(), radius: 0.9, low: true, from: T(), until: T() + 9999 }); }
+  else if (!on && cur) { cur.until = T(); holder.fliesId = null; }
+}
+function carcassHour(w) {
+  const W = G.world; const heat = w && w.temp >= 30 ? 1.3 : w && w.temp <= 23 ? 0.8 : 1;
+  W.custom.filter((c) => c.dead && !c.buried).forEach((c) => {
+    if (c.diedAt == null) c.diedAt = c.addedAt != null ? c.addedAt : T();
+    c.rot = (c.rot || 0) + heat; // hours of rot, faster in the heat
+    const near = alive().filter((a) => dist(a.pos, c.loc) < SMELL_RADIUS);
+    const redraw = (name, parts, stage) => { c.name = name; c.parts = parts; c.stage = stage; c.pv = (c.pv || 0) + 1; near.forEach((a) => { if (!a.asleep) remember(a, `${name}: ${stage === 'decomposizione' ? 'comincia a puzzare, arrivano le mosche' : stage === 'scheletro' ? 'ne restano solo le ossa' : 'è stato fatto a pezzi'}`); }); };
+    if (c.goneAt != null && T() >= c.goneAt && c.stage !== 'pezzi' && c.stage !== 'scheletro') { c.goneAt = null; c.portable = false; redraw(`resti sbranati di ${c.of}`, piecesParts(c), 'pezzi'); c.rot = Math.max(c.rot, CARCASS_FRESH_HOURS * 0.5); chron(`🩸 Di ${c.of} restano pezzi sparsi: ${c.eatenBy || 'qualcuno'} l'ha mangiato.`, 'event'); }
+    const bonesAt = c.stage === 'pezzi' || c.stage === 'decomposizione' && /sbranat/.test(c.name) ? PIECES_BONES_HOURS : CARCASS_BONES_HOURS;
+    if (c.rot >= bonesAt && c.stage !== 'scheletro') { setFlies(c, c.loc, false); redraw(`scheletro di ${c.of}`, bonesParts(), 'scheletro'); c.desc = 'ossa pulite e sbiancate'; chron(`🦴 Di ${c.of} resta solo lo scheletro.`, 'event'); return; }
+    if (c.rot >= CARCASS_FRESH_HOURS && c.stage !== 'scheletro' && c.stage !== 'decomposizione') {
+      const was = c.stage; redraw(`${was === 'pezzi' ? 'resti sbranati' : 'carcassa'} di ${c.of} in decomposizione`, (c.parts || []).map((p) => Object.assign({}, p, { c: darken(p.c, 0.45) })), 'decomposizione');
+      c.desc = 'gonfia, scura, coperta di mosche: la puzza si sente da lontano'; chron(`🪰 ${c.of}: la carcassa si decompone, puzza e attira le mosche.`, 'event');
+    }
+    if (c.stage === 'decomposizione') { setFlies(c, c.loc, true); near.forEach((a) => { if (!a.asleep) { a.stats.umore = clamp(a.stats.umore - SMELL_MOOD); a.stats.mente = clamp(a.stats.mente - 0.5); } }); }
+  });
+}
+/** Burying, or throwing into the sea, what is left of an animal near the person. Returns the outcome text or null. */
+function carcassNear(a) { return G.world.custom.find((c) => (c.dead || /^(scheletro|resti|carcassa) d/i.test(c.name)) && !c.buried && dist(c.loc, a.pos) < 3.5); }
+function buryCarcass(a, c) {
+  const W = G.world; setFlies(c, c.loc, false); W.custom = W.custom.filter((x) => x !== c);
+  const cross = W.knife || W.woodPile || a.inv.items.some((i) => /coltell/.test(i));
+  const size = Math.max(0.7, Math.min(2.5, c.size || 1));
+  W.custom.push({ name: `tomba di ${c.of || 'un animale'}`, desc: cross ? 'un tumulo di sabbia con una piccola croce di legno' : 'un tumulo di sabbia con una lapide di pietra', loc: c.loc.slice(), id: G.nextId++, portable: false, addedAt: T(), size, grave: true,
+    parts: [{ f: 'sfera', d: [0.45], p: [0, 0.05, 0], c: '#b89c68' }, { f: 'box', d: [0.9, 0.14, 0.6], p: [0, 0.07, 0], c: '#b89c68' }].concat(cross ? [{ f: 'box', d: [0.05, 0.6, 0.05], p: [0, 0.35, -0.35], c: '#6b4a2b' }, { f: 'box', d: [0.3, 0.05, 0.05], p: [0, 0.5, -0.35], c: '#6b4a2b' }] : [{ f: 'box', d: [0.3, 0.4, 0.08], p: [0, 0.22, -0.35], c: '#8f9399' }]) });
+  chron(`⚰️ ${a.name} seppellisce ${c.of || 'un animale'}${cross ? ' e pianta una piccola croce' : ' e mette una pietra come lapide'}.`, 'death');
+  a.stats.umore = clamp(a.stats.umore + 2); return `hai seppellito ${c.of || 'l\'animale'}: ora c'è un tumulo con ${cross ? 'una piccola croce' : 'una pietra'}`;
+}
 const ANIMAL_KINDS = ['vaga', 'va', 'segue', 'attacca', 'fugge', 'mangia', 'dorme', 'gioca', 'nuota', 'abbaia', 'scava', 'osserva'];
 let animalBusy = false;
 async function directAnimals(reason) {
@@ -805,7 +1012,7 @@ Cibo in giro: ${W.fishOut ? 'pesce lasciato' : 'niente di lasciato'}; ${(W.bodie
 Motivo della regia: ${reason}
 Rispondi SOLO con JSON:
 {"azioni":[{"animale":"chiave esatta tra quadre","comportamento":"${ANIMAL_KINDS.join('|')}","bersaglio":"nome di persona, chiave di un animale o luogo (se serve)","ore":0.2-6,"descrizione":"breve, cosa si vede"}],
-"conseguenze":[{"chi":"nome persona o chiave animale","esito":"illeso|spaventato|ferito|morto|scappa","danno":0-60,"descrizione":"..."}],
+"conseguenze":[{"chi":"nome persona o chiave animale","esito":"illeso|spaventato|ferito|morto|mangiato|scappa","da":"chi l'ha ferito, ucciso o mangiato","danno":0-60,"descrizione":"..."}],
 "cronaca":"1-2 frasi in terza persona su cosa si vede"}
 Sii realistico: i gabbiani possono infastidire o beccare un cane ma raramente ucciderlo; un cane spaventato scappa o si difende; non inventare animali che non ci sono.`;
   try {
@@ -819,19 +1026,8 @@ Sii realistico: i gabbiani possono infastidire o beccare un cane ma raramente uc
       W.animalAct[k] = { kind: kind === 'fugge' ? 'scappa' : kind, text: String(x.descrizione || kind).slice(0, 160), luogo: PLACES[tgt] ? tgt : null, chi: PLACES[tgt] ? null : tgt || null, until: T() + clamp(Number(x.ore) || 1, 0.2, 6) };
       if (k === 'cane' && kind === 'gioca') W.dogPlayUntil = T() + clamp(Number(x.ore) || 0.6, 0.1, 6);
     });
-    (Array.isArray(out.conseguenze) ? out.conseguenze : []).slice(0, 6).forEach((c) => {
-      const who = String(c.chi || ''); const es = String(c.esito || ''); const dmg = clamp(Number(c.danno) || 0, 0, 60);
-      const person = byName(who);
-      if (person) { person.stats.hp = clamp(person.stats.hp - dmg); if (dmg > 0) person.injury = String(c.descrizione || 'ferito da un animale').slice(0, 120); person.stats.umore = clamp(person.stats.umore - (es === 'spaventato' ? 6 : dmg / 3)); remember(person, String(c.descrizione || es)); if (person.stats.hp <= 0) die(person, String(c.descrizione || 'ucciso da un animale')); return; }
-      const k = who.toLowerCase();
-      if (/cane/.test(k) && W.dog) {
-        if (es === 'morto') { W.dog = false; W.animalAct.cane = null; const dp = W.dogPos || LOC.beach; W.custom.push({ name: 'corpo del cane', desc: String(c.descrizione || '').slice(0, 120), loc: [dp[0], dp[1]], id: G.nextId++, portable: true, addedAt: T(), parts: [{ f: 'box', d: [0.3, 0.22, 0.7], p: [0, 0.11, 0], r: [0, 0, 80], c: '#8a5a2b' }, { f: 'box', d: [0.22, 0.2, 0.28], p: [0.05, 0.1, 0.45], r: [0, 0, 80], c: '#8a5a2b' }, { f: 'cil', d: [0.04, 0.35], p: [0.2, 0.06, 0.15], r: [0, 0, 90], c: '#7a4a1b' }] }); chron('🐕 Il cane è morto.', 'death'); }
-        else if (es === 'ferito') W.dogHurt = true;
-      } else if (es === 'morto') {
-        const c2 = W.custom.find((x) => x.animal && x.name.toLowerCase() === k);
-        if (c2) { W.custom = W.custom.filter((x) => x !== c2); W.custom.push({ name: `carcassa di ${c2.name}`, desc: '', loc: c2.loc.slice(), id: G.nextId++, portable: true, addedAt: T(), parts: c2.parts ? c2.parts.map((p) => Object.assign({}, p, { r: [0, 0, 85] })) : null }); }
-      }
-    });
+    /* consequences happen after the scene has been seen: first the attack or the chase, then the outcome */
+    (Array.isArray(out.conseguenze) ? out.conseguenze : []).slice(0, 6).forEach((c) => { if (c && c.chi) stage(STAGE_HOURS, { kind: 'conseguenza', c }); });
     const cr = String(out.cronaca || '').slice(0, 300);
     if (cr) { chron(`🐾 ${cr}`, 'event'); W.freeEvents.push({ t: T(), text: cr }); alive().forEach((a) => { if (!a.asleep) remember(a, `vedi: ${cr}`); }); if (reason !== 'routine') interruptAll(cr); }
     G.log.push({ day: G.day, h: G.h, agent: 'regista animali', out });
@@ -854,6 +1050,8 @@ function resolveRaw(a, t, p) {
   switch (t) {
     case 'vai': return `sei arrivato a ${here.replace('_', ' ')}`;
     case 'esplora': return `hai esplorato ${here.replace('_', ' ')}: ${PLACES[here].desc}${here === 'collina' ? '; da qui vedi tutta l\'isola e il mare in ogni direzione, nessuna terra in vista' : ''}${here === 'sorgente' ? '; l\'acqua sembra limpida' : ''}`;
+    case 'scherzo': return doPrank(a, p);
+    case 'bisogni': doRelieve(a, p.bisogni || 'vescica', false); return p.bisogni === 'intestino' ? 'ti sei appartato e ti sei liberato' : 'hai fatto pipì in disparte';
     case 'bevi': {
       { const sp = supplyHere(a, 'acqua'); if (sp) return useSupply(a, sp); }
       const atW = here === 'sorgente' || here === 'ruscello'; if (here === 'ruscello' && !rainNow && a.bottleWater <= 0) { if (hasGear(a, /bottigli/)) a.bottleWater = 3; a.stats.hyd = clamp(a.stats.hyd + 45); W.drankSpring = true; return `hai bevuto l'acqua fresca del ruscello${hasGear(a, /bottigli/) ? ' e riempito la bottiglia' : ''}`; }
@@ -917,6 +1115,8 @@ function resolveRaw(a, t, p) {
       { const n = a.inv.fish + a.inv.crabs * 0.5; a.stats.sat = clamp(a.stats.sat + 30 * n); a.inv.fish = 0; a.inv.crabs = 0; a.stats.umore = clamp(a.stats.umore + 4); return 'hai cucinato e mangiato: cibo caldo, finalmente'; }
     case 'mangia': {
       const c = String(p.cosa || '');
+      { const fl = eatFlesh(a, c); if (fl) return fl; }
+      if (dietOf(a) && (new RegExp(dietOf(a).slice(0, 4)).test(c) || !/cocco|pesc|granch|carne|frutt/.test(c))) return eatDiet(a); // a non-human body eats what its kind eats
       if (/cocco/.test(c)) { if (a.inv.coconut) { a.inv.coconut--; a.stats.sat = clamp(a.stats.sat + 22); return 'hai mangiato una noce di cocco'; } return 'non hai noci di cocco con te'; }
       const meat = a.inv.items.findIndex((x) => /^carne/.test(x)); if ((/carne|animal/.test(c) || (!a.inv.fish && !a.inv.crabs && !/cocco/.test(c))) && meat >= 0) { a.inv.items.splice(meat, 1); a.stats.sat = clamp(a.stats.sat + 30); ate(a, 'carne'); if (R() < 0.4) { a.sick = 6; return 'hai mangiato la carne cruda: poco dopo crampi e nausea'; } return 'hai mangiato la carne cruda, dura e dal sapore forte'; }
       if (/granch/.test(c)) { if (a.inv.crabs) { a.stats.sat = clamp(a.stats.sat + 9 * a.inv.crabs); a.inv.crabs = 0; return 'hai mangiato i granchi crudi'; } return 'non hai granchi'; }
@@ -928,6 +1128,7 @@ function resolveRaw(a, t, p) {
  if (W.brush < 1) return 'la boscaglia è spoglia: non c\'è più legna secca da tagliare'; const n = Math.min(W.brush, W.axe ? 3 : 1); W.brush -= n; W.woodPile += n; return `hai ${W.axe ? 'tagliato' : 'raccolto a mano'} e portato legna (${n} pezz${n === 1 ? 'o' : 'i'}) vicino al fuoco${W.brush < 5 ? '; nella boscaglia ne resta poca' : ''}`; }
     case 'abbatti_palma': { const k = PLACES[p.quale] && /palm/.test(p.quale) ? p.quale : placeOf(a.pos).name; if (!W.palmsAlive[k]) return 'questa palma è già stata abbattuta'; if (!W.axe) return 'senza ascia è impossibile abbattere una palma'; const share = alivePalms() ? W.coconuts / alivePalms() : 0; W.palmsAlive[k] = false; W.coconuts = Math.max(0, W.coconuts - share) + Math.floor(share / 2); a.inv.coconut += Math.floor(share / 2); W.woodPile += 8; a.stats.en = clamp(a.stats.en - 10); chron(`🪓 ${a.name} abbatte una palma (${k.replace('_', ' ')}).`, 'event'); return `hai abbattuto la palma: 8 pezzi di legna e ${Math.floor(share / 2)} noci cadute; non darà più cocco né ombra`; }
     case 'costruisci': {
+      if (!BUILD[p.cosa] && /capann|rifugio|casetta|baracca|tettoia|capanna|casa/.test(String(p.cosa || '').toLowerCase())) return buildHut(a, p);
       const c = p.cosa; let b = BUILD[c]; if (!b) return `provi a costruire: ${String(c || 'qualcosa').slice(0, 60)}`;
       let tie = (W.rope && (W.crateOpened !== false || carriedOf(a).includes('rope'))) || (RES.lianas && (a.known || []).includes('boscaglia'));
       let usedFiber = false; if (!tie && (W.fiber || 0) >= 2 && ['riparo', 'zattera', 'catasta', 'muretto'].includes(c)) { tie = true; usedFiber = true; }
@@ -974,10 +1175,10 @@ function resolveRaw(a, t, p) {
     case 'gioca_pallone': if (!W.ball) return 'il pallone non c\'è più'; a.stats.umore = clamp(a.stats.umore + (W.dog ? 9 : 5)); if (W.dog) { a.stats.mente = clamp(a.stats.mente + 2); } if (/faccia|disegn/i.test(JSON.stringify(p))) W.ballFace = true; return `hai giocato con il pallone${p.modo ? ' (' + String(p.modo).slice(0, 60) + ')' : ''}${W.dog ? '; il cane lo rincorreva abbaiando e te lo riportava' : ''}`;
     case 'riposa': a.stats.en = clamp(a.stats.en + 8 * (Number(p.ore) || 1)); return 'hai riposato un po\'';
     case 'osserva': return observe(a, p);
-    case 'seppellisci': { const b = W.bodies.find((b) => !b.buried && !b.gone && dist(b.loc, a.pos) < 3); if (!b) return 'non c\'è nessun corpo qui'; b.buried = true; b.marker = W.knife || W.woodPile ? 'una croce di legno' : 'un cumulo di pietre'; chron(`⚰️ ${a.name} seppellisce ${b.name}.`, 'death'); a.stats.umore = clamp(a.stats.umore - 5); return `hai seppellito ${b.name}`; }
+    case 'seppellisci': { const b = W.bodies.find((b) => !b.buried && !b.gone && dist(b.loc, a.pos) < 3); if (!b) { const cc = carcassNear(a); return cc ? buryCarcass(a, cc) : 'non c\'è nessun corpo qui'; } b.buried = true; b.marker = W.knife || W.woodPile ? 'una croce di legno' : 'un cumulo di pietre'; chron(`⚰️ ${a.name} seppellisce ${b.name}.`, 'death'); a.stats.umore = clamp(a.stats.umore - 5); return `hai seppellito ${b.name}`; }
     case 'copri_corpo': { const b = W.bodies.find((b) => !b.buried && !b.gone && dist(b.loc, a.pos) < 3); if (!b) return 'non c\'è nessun corpo qui'; b.covered = true; chron(`${a.name} copre il corpo di ${b.name} con foglie e pietre.`, 'death'); return `hai coperto il corpo di ${b.name}`; }
     case 'veglia': return 'sei rimasto accanto a lui/lei in silenzio';
-    case 'getta_in_mare': { const b = W.bodies.find((b) => !b.buried && !b.gone && dist(b.loc, a.pos) < 3); if (!b) return 'non c\'è nessun corpo qui'; b.gone = 'sea'; b.goneDay = G.day; chron(`🌊 ${a.name} trascina il corpo di ${b.name} in mare.`, 'death'); a.stats.mente = clamp(a.stats.mente - 4); return `hai trascinato il corpo di ${b.name} fino all'acqua e l'hai lasciato andare; la corrente lo porta via`; }
+    case 'getta_in_mare': { const b = W.bodies.find((b) => !b.buried && !b.gone && dist(b.loc, a.pos) < 3); if (!b) { const cc = carcassNear(a); if (!cc) return 'non c\'è nessun corpo qui'; setFlies(cc, cc.loc, false); W.custom = W.custom.filter((x) => x !== cc); chron(`🌊 ${a.name} getta in mare ${cc.name}.`, 'event'); return `hai gettato in mare ${cc.name}`; } b.gone = 'sea'; b.goneDay = G.day; chron(`🌊 ${a.name} trascina il corpo di ${b.name} in mare.`, 'death'); a.stats.mente = clamp(a.stats.mente - 4); return `hai trascinato il corpo di ${b.name} fino all'acqua e l'hai lasciato andare; la corrente lo porta via`; }
     case 'brucia_corpo': { const b = W.bodies.find((b) => !b.buried && !b.gone && dist(b.loc, a.pos) < 3); if (!b) return 'non c\'è nessun corpo qui'; if (W.woodPile < 6) return `per una pira serve molta legna (almeno 6 pezzi, ce ne sono ${W.woodPile})`; if (rainNow) return 'con la pioggia la pira non prende'; if (W.fireUntil <= T() && Math.random() > 0.25 + a.skill.fire * 0.12) return 'non riesci ad accendere la pira'; W.woodPile -= 6; b.gone = 'fire'; b.pyre = { loc: b.loc.slice(), day: G.day }; chron(`🔥 ${a.name} brucia il corpo di ${b.name} su una pira.`, 'death'); a.stats.mente = clamp(a.stats.mente - 5); return `hai costruito una pira e bruciato il corpo di ${b.name}; il fumo sale nero`; }
     case 'sposta_corpo': { const b = W.bodies.find((b) => !b.buried && !b.gone && dist(b.loc, a.pos) < 3); if (!b) return 'non c\'è nessun corpo qui'; const to = (PLACES[p.luogo] || PLACES.riva).loc; b.loc = [to[0] + 0.8, to[1] - 0.6]; a.pos = [to[0], to[1]]; chron(`${a.name} trascina il corpo di ${b.name} fino a ${p.luogo || 'riva'}.`, 'death'); return `hai trascinato il corpo di ${b.name} fino a ${p.luogo || 'riva'}: è stato faticoso`; }
     case 'segnale': {
@@ -1055,6 +1256,19 @@ function resolveRaw(a, t, p) {
       if (R() < 0.08) { a.sick = 5; return `hai staccato ${n} molluschi dalle rocce e li hai mangiati crudi; poco dopo lo stomaco si ribella`; }
       return `hai staccato ${n} molluschi dalle rocce e li hai mangiati crudi, sapore di mare`;
     }
+    case 'sposta': return moveObject(a, p);
+    case 'scambia': return trade(a, p);
+    case 'insegna': return teach(a, p);
+    case 'nascondi': return hideThing(a, p);
+    case 'recupera': return takeFromCache(a);
+    case 'attacca': {
+      const tg = String(p.chi || p.a || ''); const o = byName(tg); const c = o ? null : findAnimal(tg);
+      if (!o && !c && !/cane/.test(tg.toLowerCase())) return `non trovi ${tg || 'nessuno'} da attaccare`;
+      if (o && (!o.alive || dist(a.pos, o.pos) > 4)) return `${o.name} non è abbastanza vicino`;
+      const line = realFight({ chi: o ? o.name : c ? c.name : 'cane', da: a.name, esito: /mangi/.test(String(p.intento)) ? 'mangiato' : /uccid/.test(String(p.intento)) ? 'ucciso' : 'ferito' });
+      if (o) { interrupt(o, `${a.name} ti ha aggredito`); o.relations = o.relations || {}; o.relations[a.name] = `ti ha aggredito il giorno ${G.day}; ${o.relations[a.name] || ''}`.slice(0, 160); }
+      return line || 'lo scontro finisce nel nulla';
+    }
     case 'dai': { const o = byName(p.a); if (!o || o === a || dist(a.pos, o.pos) > 4) return 'non c\'è nessuno a cui dare qualcosa qui'; const c = String(p.cosa || '');
       if (/pesc/.test(c) && a.inv.fish) { o.inv.fish += a.inv.fish; a.inv.fish = 0; } else if (/cocco/.test(c) && a.inv.coconut) { o.inv.coconut++; a.inv.coconut--; } else { const i = a.inv.items.findIndex((x) => findCustom(c, [{ name: x }])); if (i < 0) return 'non hai quello che volevi dare'; o.inv.items.push(a.inv.items.splice(i, 1)[0]); }
       remember(o, `${a.name} ti ha dato ${c}`); chron(`🤝 ${a.name} dà ${c} a ${o.name}.`, 'act'); return `hai dato ${c} a ${o.name}`; }
@@ -1129,6 +1343,7 @@ function die(a, cause) {
   a.alive = false; a.deathCause = cause; a.deathDay = G.day; a.deathH = G.h; a.deathStats = Object.assign({}, a.stats); a.cur = null; a.plan = []; a.asleep = false;
   G.world.bodies.push({ name: a.name, descr: descrOf({ memory: [], readText: '', longMemory: [] }, a), loc: a.pos.slice(), day: G.day, t: T(), buried: false, covered: false, id: a.id });
   chron(`✝ ${a.name} muore (${cause}).`, 'death');
+  onDeath(a);
   alive().forEach((o) => { if (!o.asleep) { remember(o, `${descrOf(o, a)} si è accasciato e non si muove più: è morto`); interrupt(o, 'qualcuno è morto'); } else o.morningNotes.push(`trovi ${descrOf(o, a)} immobile: è morto durante la notte`); o.stats.mente = clamp(o.stats.mente - 15); });
   emit('onChange');
 }
@@ -1136,7 +1351,7 @@ function die(a, cause) {
 /* ---------- time ---------- */
 function thinkMode() { return (G && G.thinkTime) || (alive().length > 2 ? 'lento' : 'pausa'); }
 function stepTime(dtReal, speed) {
-  if (!G || !G.running || G.ended) return;
+  if (!G || !G.running || G.ended || replayPaused()) return;
   if (alive().length === 0) { endGame('Nessuno è rimasto in vita sull\'isola.'); return; }
   if (alive().some((a) => a.thinking)) { // while someone is thinking: time stops, slows down to 1×, or keeps flowing (the thinker stands still)
     const m = thinkMode(); if (m === 'pausa') return; if (m === 'lento') speed = Math.min(speed, 1);
@@ -1150,13 +1365,31 @@ function stepTime(dtReal, speed) {
   if (dh <= 0) return;
   const prevH = G.h; G.h += dh;
   const w = weatherNow();
-  fogTick(); settleObjects(); encounters();
+  fogTick(); settleObjects(); encounters(); stageTick(); fxReact(); replayRecord(); needsHour(dh); seaGlowTick();
   // sudden changes make people stop and reconsider (they are not interrupted while asleep unless soaked)
   if (w.rain > 0.3 && !G.wasRaining) { G.wasRaining = true; alive().forEach((a) => { if (!a.asleep) interrupt(a, w.storm ? 'scoppia un temporale: pioggia violenta e raffiche' : 'comincia a piovere forte'); }); } else if (w.rain < 0.1) G.wasRaining = false;
   alive().forEach((a) => { const s = a.stats; const tm = s.term == null ? 50 : s.term;
     if (tm < 30 && !a.coldNote) { a.coldNote = true; const was = a.asleep; if (was && tm < 26) { a.asleep = false; chron(`🥶 ${a.name} si sveglia tremando dal freddo.`, 'act'); } interrupt(a, was ? 'ti svegli tremando dal freddo, nel buio' : 'senti molto freddo'); } else if (tm > 40) a.coldNote = false;
     if (tm > 75 && !a.hotNote && !a.asleep) { a.hotNote = true; interrupt(a, 'il caldo è soffocante'); } else if (tm < 65) a.hotNote = false;
     if (s.hyd < 25 && !a.thirstNote && !a.asleep) { a.thirstNote = true; interrupt(a, 'hai una sete fortissima'); } else if (s.hyd > 50) a.thirstNote = false;
+    /* survival comes first: below THIRST_FORCE the body decides (it leaves the circle, drops what it was doing, wakes up
+       below THIRST_WAKE) and goes to the nearest water it knows; repeated every 1.5 game hours until it has drunk */
+    if (s.hyd < THIRST_FORCE && !a.departed) {
+      if (a.asleep && s.hyd < THIRST_WAKE) { a.asleep = false; chron(`😫 ${a.name} si sveglia con la gola in fiamme.`, 'act'); remember(a, 'la sete ti ha svegliato'); }
+      const drinking = (a.cur && a.cur.type === 'bevi') || (a.plan[0] && a.plan[0].azione === 'bevi');
+      if (!a.asleep && !drinking && (a.forceDrinkT == null || a.forceDrinkT < T() - 1.5)) {
+        a.forceDrinkT = T(); if (a.inCircle) { a.inCircle = false; a.circleSeat = null; }
+        a.plan = [{ azione: 'bevi', ragionamento: 'istinto: sete' }]; a.cur = null;
+        chron(`💧 ${a.name} non ce la fa più dalla sete e va a bere.`, 'act'); remember(a, 'la sete ha deciso per te: sei andato a bere');
+      }
+    }
+    /* hunger works like thirst: below HUNGER_FORCE the body goes to the nearest food that exists, waking up below HUNGER_WAKE */
+    if (s.sat < HUNGER_FORCE && !a.departed) {
+      const eating = ['mangia', 'raccogli_frutti', 'raccogli_cocco', 'cucina_e_mangia'].some((k) => (a.cur && a.cur.type === k) || (a.plan[0] && a.plan[0].azione === k));
+      const step = !eating && (a.forceEatT == null || a.forceEatT < T() - 2) ? foodStep(a) : null;
+      if (step && a.asleep && s.sat < HUNGER_WAKE) { a.asleep = false; chron(`😫 ${a.name} si sveglia con i crampi della fame.`, 'act'); remember(a, 'la fame ti ha svegliato'); }
+      if (step && !a.asleep) { a.forceEatT = T(); if (a.inCircle) { a.inCircle = false; a.circleSeat = null; } a.plan = [step]; a.cur = null; if (a.starveNoteDay !== G.day) { a.starveNoteDay = G.day; chron(`🍽 ${a.name} è stremato dalla fame e va a mangiare.`, 'act'); } remember(a, 'la fame ha deciso per te: sei andato a mangiare'); }
+    }
     if (s.sat < 15 && !a.hungerNote && !a.asleep) { a.hungerNote = true; interrupt(a, 'lo stomaco brontola, hai fame'); } else if (s.sat > 40) a.hungerNote = false; });
   if (w.rain > 0.3) { G.world.rainedToday = true; if (G.world.fireUntil > T() && !(G.world.shelter >= 3 && Math.random() < 0.5) && !(G.world.hearth && Math.random() < 0.6)) G.world.fireUntil = T(); if (G.world.bonfireUntil > T()) G.world.bonfireUntil = T(); }
   // ships
@@ -1273,7 +1506,7 @@ function sleepText(a) {
 }
 // days of decomposition of an unburied body (faster in the heat, slower if covered)
 function bodyDecay(b) { const t0 = b.t != null ? b.t : (b.day - 1) * 24 + 12; return Math.max(0, (T() - t0) / 24) * (b.covered ? 0.7 : 1) * (b.heat || 1); }
-function bodiesHour(w) { (G.world.bodies || []).forEach((b) => { if (b.buried || b.gone) return; b.heat = 0.95 * (b.heat || 1) + 0.05 * (w.temp >= 30 ? 1.25 : w.temp <= 23 ? 0.8 : 1);
+function bodiesHour(w) { (G.world.bodies || []).forEach((b) => { if (b.buried || b.gone) { if (b.fliesId) setFlies(b, b.loc, false); return; } { const dd = bodyDecay(b); setFlies(b, b.loc, dd >= 0.5 && dd < 7); } b.heat = 0.95 * (b.heat || 1) + 0.05 * (w.temp >= 30 ? 1.25 : w.temp <= 23 ? 0.8 : 1);
   if (bodyDecay(b) >= 9) { b.gone = 'decomposto'; chron(`🦴 Del corpo di ${b.name} restano solo poche ossa, sparse tra la sabbia e l'erba.`, 'event'); } }); }
 function newDay() {
   const W = G.world; const prevW = G.WX[(G.day - 1) % G.WX.length];
@@ -1291,7 +1524,7 @@ function newDay() {
   W.spring = Math.max(0, Math.min(W.springCap === 0 ? 30 : (W.springCap || 100), W.spring + (W.rainedToday ? 40 : W.springCap === 0 ? -10 : prevW.tMax >= 32 ? -14 : -5)));
   W.fiberLeft = Math.min(ISL.S > 1 ? 30 : 18, (W.fiberLeft || 0) + (ISL.S > 1 ? 3 : 2)); if (ISL.S > 1) { W.forestFruit = Math.min(10, (W.forestFruit == null ? 8 : W.forestFruit) + 1.5); W.forestWood = Math.min(90, (W.forestWood || 0) + 2); W.eggs = Math.min(8, (W.eggs || 0) + 0.8); }
   W.fruit = Math.min((RES.banana ? 10 : 0) + (RES.papaya ? 6 : 0), (W.fruit || 0) + (RES.banana ? 0.7 : 0) + (RES.papaya ? 0.4 : 0)); W.eggs = RES.nests ? Math.min(8, (W.eggs || 0) + 0.5) : 0;
-  W.rainedToday = false; W.freeEvents = W.freeEvents.filter((e) => T() - e.t < 6);
+  W.rainedToday = false; W.freeEvents = W.freeEvents.filter((e) => T() - e.t < 6); W.effects = (W.effects || []).filter((e) => T() < (e.settleUntil || e.until));
   if (G.raftReturn && G.raftReturn.day === G.day) { const a = G.agents.find((x) => x.id === G.raftReturn.id); if (a) { a.departed = null; a.pos = LOC.shoreSouth.slice(); a.stats.en = 20; a.stats.hyd = 25; a.morningNotes.push('le correnti ti hanno riportato sull\'isola, la zattera è distrutta; sei esausto'); chron(`🌊 ${a.name} viene riportato a riva dalle correnti, stremato.`, 'event'); } G.raftReturn = null; }
   alive().forEach((a) => { dietDay(a); });
   snapshotDay(G.day - 1); dailyStory(G.day - 1); featuresDay();
@@ -1311,20 +1544,96 @@ function hasGear(a, re) { return a.inv.items.some((x) => re.test(x) && !/bagnato
 function openCrate(a) {
   const W = G.world; if (W.crateOpened) return 'la cassa è già aperta';
   if (dist(a.pos, PLACES.cassa.loc) > 4) return 'la cassa non è qui';
-  W.crateOpened = true; const items = []; if (W.axe) items.push('un\'ascia'); if (W.knife) items.push('un coltello'); if (W.rope !== false) items.push('una corda'); if (W.rod) items.push('una canna da pesca'); W.custom.filter((c) => c.inCrate).forEach((c) => items.push(c.name));
+  W.crateOpened = true; if (!W.custom.some((c) => /cassa vuota/.test(c.name))) W.custom.push({ id: G.nextId++, name: 'cassa vuota', desc: 'la cassa di legno del naufragio, ormai vuota: robusta, può servire come contenitore, sgabello, tavolo, trappola o legna', loc: PLACES.cassa.loc.slice(), portable: true, mass: 12, addedAt: T() }); const items = []; if (W.axe) items.push('un\'ascia'); if (W.knife) items.push('un coltello'); if (W.rope !== false) items.push('una corda'); if (W.rod) items.push('una canna da pesca'); W.custom.filter((c) => c.inCrate).forEach((c) => items.push(c.name));
   chron(`📦 ${a.name} apre la cassa${items.length ? ': ' + items.join(', ') : ', ma è vuota'}.`, 'event');
   return items.length ? `hai forzato il coperchio della cassa: dentro ci sono ${items.join(', ')}` : 'hai forzato la cassa: è vuota, solo acqua di mare e sabbia';
 }
 function endGame(text, quiet) { if (/salv/i.test(text)) medal('salvato'); if (!quiet) setTimeout(scenarioAnalysis, 0); G.ended = text; G.running = false; G.endedAt = { day: G.day, h: G.h }; if (/salv/i.test(text)) G.rescued = true; alive().forEach((a) => { a.cur = null; a.plan = []; a.thinking = false; a.asleep = false; }); chron(`🏁 ${text}`, 'end'); emit('onChange'); save(); if (!quiet) setTimeout(() => dailyStory(G.day, true), 0); }
 
 /* ---------- god mode ---------- */
-function classifyAnimal(an) { an = String(an || '').toLowerCase(); return /delfin|balen|orca|tartarug|razza|foca|lontra|manta|medus|pesc/.test(an) ? 'sea' : /pappagall|uccell|corvo|aquila|gabbian|colomb|gallin|anatr|pinguin|pellican/.test(an) ? 'bird' : /serpent|ragn|insett|formic|zanzar|granch/.test(an) ? 'object' : 'quad'; }
+function classifyAnimal(an) { an = String(an || '').toLowerCase(); return /delfin|balen|orca|tartarug|razza|foca|lontra|manta|medus|pesc/.test(an) ? 'sea' : /pappagall|uccell|corvo|aquila|gabbian|colomb|gallin|anatr|pinguin|pellican/.test(an) ? 'bird' : /ragn|tarantol|vedova nera|scorpion|granch|insett|formic|scarafagg|blatt|scarabe|cavallett|grill|mantide/.test(an) ? 'bug' : /serpent|zanzar/.test(an) ? 'object' : 'quad'; }
+/** Size of an object or animal relative to its normal drawing. Words in the request decide it when the interpreter
+    gives no "scala": 1 normal; «enorme» and the like 4 (a cat as big as a horse); never above SIZE_MAX, so it still
+    fits on the island. */
+const SIZE_MIN = 0.3, SIZE_MAX = 6;
+/** Visible effects: hours they last when the request says nothing (and the limits), particles drawn, radius in
+    metres around a place (an effect with no place covers the whole island). 120 meshes keep the frame rate. */
+const FX_DEFAULT_HOURS = 2, FX_MIN_HOURS = 0.2, FX_MAX_HOURS = 48, FX_DEFAULT_COUNT = 60, FX_MAX_COUNT = 120, FX_PLACE_RADIUS = 6;
+/** At most this many effects are visible together: a new one ends the oldest (about 500 moving meshes in all). */
+const FX_MAX_ACTIVE = 4;
+/** Game hours what fell stays on the ground when the request says nothing (it dries up and vanishes at the end). */
+const FX_SETTLE_HOURS = 12;
+/** Minimum game hours that fallen things stay on the ground, by material: the interpreter may ask for less, the material wins.
+ * Hard things (stones, metal, balls, objects) stay until someone moves them (72 h); organic matter (dung, food, flesh) rots in about a day;
+ * soft and light things (petals, leaves, confetti, feathers) blow away in hours; ice and snow melt within the hour. */
+const FALL_STAY = [[/ghiacc|neve|grandin|fiocch|gelato/i, 1], [/petal|foglie|foglia|coriandol|confett|piume|piuma|stelle filanti|bolle|polline|cenere|polvere/i, 6], [/cacca|escrement|sterco|letame|merd|frutt|banan|mel[ae]\b|pomodor|uova|uovo|pane|carne|pesc[ei]\b|vermi|insett|rane|meduse|alghe/i, 24]];
+const FALL_STAY_HARD_H = 72;
+function fallStayHours(what) { const m = FALL_STAY.find(([re]) => re.test(what)); return m ? m[1] : FALL_STAY_HARD_H; }
+/** Thirst that overrides every plan (hydration 0-100), and the thirst that wakes a sleeper. */
+const THIRST_FORCE = 18, THIRST_WAKE = 12;
+/** Hunger (satiety 0-100) that overrides every plan, and the hunger that wakes a sleeper. */
+const HUNGER_FORCE = 8, HUNGER_WAKE = 4;
+/**
+ * The step a starving body takes on its own: food already carried first, then the nearest food the island still has
+ * (an observer-added food source, the garden, fruit trees, the forest, coconuts). A source the person had not seen yet
+ * is found by searching and becomes known, so hunger never ignores food that exists. Returns null when nothing is left.
+ */
+function foodStep(a) {
+  const W = G.world; const inv = a.inv || {};
+  if (dietOf(a)) return { azione: 'mangia', cosa: dietOf(a), ragionamento: 'istinto: fame' };
+  if (inv.fish || inv.crabs || inv.coconut || (inv.items || []).some((x) => /^carne/.test(x))) return { azione: 'mangia', cosa: inv.coconut ? 'cocco' : inv.fish ? 'pesce' : inv.crabs ? 'granchi' : 'carne', ragionamento: 'istinto: fame' };
+  const learn = (k) => { a.known = a.known || []; if (!a.known.includes(k)) a.known.push(k); };
+  const opts = [];
+  (W.custom || []).forEach((c) => { if (c.supply && c.supply.kind === 'cibo' && (c.supply.perenne || c.supply.left >= 1)) opts.push({ d: dist(a.pos, c.loc), go: () => { c.knownBy = c.knownBy || []; if (!c.knownBy.includes(a.name)) c.knownBy.push(a.name); return { azione: 'raccogli_frutti', ragionamento: 'istinto: fame' }; } }); });
+  if (W.garden && (W.gardenFruit || 0) >= 1 && PLACES.riparo) opts.push({ d: dist(a.pos, PLACES.riparo.loc), go: () => ({ azione: 'raccogli_frutti', luogo: 'riparo', ragionamento: 'istinto: fame' }) });
+  ['banani', 'papaie'].forEach((k) => { if (PLACES[k] && (W.fruit || 0) >= 1) opts.push({ d: dist(a.pos, PLACES[k].loc), go: () => { learn(k); return { azione: 'raccogli_frutti', luogo: k, ragionamento: 'istinto: fame' }; } }); });
+  if (PLACES.foresta && (W.forestFruit == null ? 8 : W.forestFruit) >= 1) opts.push({ d: dist(a.pos, PLACES.foresta.loc), go: () => { learn('foresta'); return { azione: 'raccogli_frutti', luogo: 'foresta', ragionamento: 'istinto: fame' }; } });
+  if (alivePalms() && (W.coconuts >= 1 || (W.coconutsGround || 0) >= 1)) { const pa = W.palmsAlive || {}; const k = ['palme', 'palma_nord', 'palma_riparo'].find((n) => pa[n] && PLACES[n]) || 'palme'; if (PLACES[k]) opts.push({ d: dist(a.pos, PLACES[k].loc), go: () => ({ azione: 'raccogli_cocco', ragionamento: 'istinto: fame' }) }); }
+  if (!opts.length) return huntStep(a); // nothing left to pick: a fresh carcass, or an animal they can overpower
+  return opts.sort((x, y) => x.d - y.d)[0].go();
+}
+/** Objects the observer adds that are, by their words, drinking water or food: they work like the island's resources. */
+const WATER_RE = /\b(acqua|fonte|fontan|sorgent|pozz|cisterna|ruscell|laghett|lago|cascat|oasi|torrent)/i, NOT_WATER_RE = /salat|mare\b|vuot|secc|avvelen|marci|putrid|inquinat/i;
+const FOOD_RE = /dispensa|viveri|provvist|scorte|frutteto|cibo|banchetto|buffet|mensa|mangiar|commestibil|nutrient|pane\b|panin|pizz|pasta\b|riso\b|frutt|mel[ae]\b|banan|aranc|uva\b|carne|bistecc|pollo|prosciutt|salam|salum|formagg|pesce|uova\b|verdur|ortagg|patat|fagiol|zuppa|minestr|torta|biscott|dolci|cioccolat|caramell|gelat|scatolett|conserv|razion|merend|cesto da picnic|pranzo|cena\b|colazion/i, NOT_FOOD_RE = /vuot|marci|avvelen|finta|finto|giocattol|plastica|disegn|dipint|statua|immagin/i;
+/** Turns an observer-added object into a supply when its words say it holds water or food; known to everyone present. */
+function supplyFromWords(c) {
+  if (c.supply || c.animal || c.dead) return; const t = `${c.name} ${c.desc || ''} ${c.use || ''}`; const forever = /perenn|inesauribil|infinit|eterna|magic|non (si secca|finisce) mai/i.test(t);
+  const kind = WATER_RE.test(t) && !NOT_WATER_RE.test(t) ? 'acqua' : FOOD_RE.test(t) && !NOT_FOOD_RE.test(t) ? 'cibo' : null; if (!kind) return;
+  c.supply = { kind, left: forever ? 999 : kind === 'acqua' ? 40 : 15, perenne: forever, regen: 0, max: forever ? 999 : kind === 'acqua' ? 40 : 15, rain: false };
+  c.knownBy = Array.from(new Set((c.knownBy || []).concat(alive().map((a) => a.name))));
+}
+const SIZE_WORDS = [[/gigant|enorm|colossal|mostruos|immens|smisurat|titanic/, 4], [/grand|grosso|grossa|gross[io]/, 1.8], [/minuscol|piccolissim|microscop/, 0.4]];
+function sizeOf(scala, text) {
+  const n = Number(scala); if (n > 0) return clamp(n, SIZE_MIN, SIZE_MAX);
+  const t = String(text || '').toLowerCase(); const hit = SIZE_WORDS.find(([re]) => re.test(t)); return hit ? hit[1] : 1;
+}
 const PALETTE = [0xe06666, 0x93c47d, 0xf6b26b, 0x8e7cc3, 0x76a5af, 0xffd966, 0xc27ba0];
+/** Hour at which a glowing-sea night begins and ends (game hours of the day). Plankton glow is only visible in the dark. */
+const SEA_GLOW_FROM_H = 19.5, SEA_GLOW_TO_H = 5.5;
+/**
+ * Schedules a bioluminescent sea for the coming night(s): from tonight's dusk (or now, if it is already dark) to dawn.
+ * The world keeps only the time window; the renderer reads it, and seaGlowTick tells the characters when it starts.
+ */
+function seaGlowStart(nights) {
+  const n = clamp(Number(nights) || 1, 1, 7); const hh = G.h % 24; const day0 = (G.day - 1) * 24;
+  const from = hh >= SEA_GLOW_FROM_H ? T() : hh < SEA_GLOW_TO_H ? T() : day0 + SEA_GLOW_FROM_H;
+  const firstEnd = hh < SEA_GLOW_TO_H ? day0 + SEA_GLOW_TO_H : day0 + 24 + SEA_GLOW_TO_H;
+  G.world.seaGlow = { from, to: firstEnd + (n - 1) * 24, told: false };
+  return from <= T() ? 'il mare comincia a brillare' : `stanotte dalle ${fmtH(SEA_GLOW_FROM_H)} il mare brillerà`;
+}
+/** True while the glowing-sea window is open and it is dark (the renderer also checks the light). */
+function seaGlowOn() { const g = G.world.seaGlow; if (!g || T() < g.from || T() > g.to) return false; const hh = G.h % 24; return hh >= SEA_GLOW_FROM_H || hh < SEA_GLOW_TO_H; }
+/** Announces the glow once, when it first shows, so awake characters see it and can react. */
+function seaGlowTick() { const g = G.world.seaGlow; if (!g || g.told || !seaGlowOn()) return; g.told = true;
+  const txt = 'il mare si accende: ogni onda che si rompe brilla di azzurro per il plancton luminoso';
+  chron(`✨ Il mare brilla: ${txt}.`, 'event'); G.world.freeEvents.push({ t: T(), text: txt });
+  alive().forEach((a) => { if (!a.asleep) remember(a, `succede qualcosa: ${txt}`); }); interruptAll('sta succedendo qualcosa'); }
 function applyOps(ops, source) {
   const W = G.world; const done = [];
   (ops || []).forEach((op) => {
     const t = op.tipo || op.op || op.operazione; if (!t) return;
     try {
+      if (t === 'mare_luminoso') { done.push(seaGlowStart(op.notti)); return; }
       if (t === 'meteo') {
         const key = String(op.meteo || op.preset || op.tipo_meteo || op.valore || '').toLowerCase();
         const pr = Object.assign({}, PRESETS[key] || PRESETS[Object.keys(PRESETS).find((k) => key.includes(k))] || (op.pioggia != null || op.vento != null || op.temperatura != null ? PRESETS.bonaccia : PRESETS.temporale));
@@ -1349,6 +1658,7 @@ function applyOps(ops, source) {
           pos: [LOC.shoreSouth[0] + (Math.random() - 0.5) * 3, LOC.shoreSouth[1] + 0.3] });
         ag.stats = { sat: 45, hyd: 35, en: 40, hp: 80, umore: 30, mente: 55, term: 40 };
         ag.memory = [`${fmtH(G.h)} — ${ag.arrival}`];
+        if (source !== 'scenario') { ag.needsLook = true; ag.lookText = [op.nome, op.carattere, op.aspetto, op.arrivo].filter(Boolean).join('. ').slice(0, 500); } // drawn as described (an alien, a robot, a giant)
         G.agents.push(ag); done.push(`arriva ${ag.name} (${kind}, ${ag.age} anni)`);
         alive().forEach((o) => { if (o !== ag && !o.asleep) { remember(o, `${descrOf(o, ag)} è appena arrivato/a sulla riva sud, dal mare`); interrupt(o, 'è arrivata una persona'); } });
       }
@@ -1365,14 +1675,15 @@ function applyOps(ops, source) {
       }
       else if (t === 'aggiungi_animale' || t === 'rimuovi_animale') {
         const on = t === 'aggiungi_animale'; const an = String(op.animale || '').toLowerCase();
-        if (/cane/.test(an)) W.dog = on; else if (/granch/.test(an)) W.crabs = on; else if (/squal/.test(an)) W.shark = on;
+        if (/cane/.test(an)) W.dog = on; else if (/granch/.test(an) && (!on || sizeOf(op.scala, `${an} ${op.descrizione || ''}`) <= 1.5)) W.crabs = on; else if (/squal/.test(an)) W.shark = on; // a big crab is its own animal
         else if (on) {
           const mv = String(op.movimento || '').toLowerCase();
-          const kind = /vol/.test(mv) ? 'bird' : /nuot/.test(mv) ? 'sea' : /cammin|corr|strisc|salt/.test(mv) ? 'quad' : classifyAnimal(an);
+          const kind = /vol/.test(mv) ? 'bird' : /nuot/.test(mv) ? 'sea' : classifyAnimal(an) === 'bug' ? 'bug' : /cammin|corr|strisc|salt/.test(mv) ? 'quad' : classifyAnimal(an);
           const parts = Array.isArray(op.forma) ? op.forma.slice(0, 16) : null;
           const base = (PLACES[op.luogo] || (kind === 'bird' ? PLACES.palme : PLACES.spiaggia)).loc;
           const n = Math.max(1, Math.min(6, Number(op.quanti) || (/delfin/.test(an) ? 3 : 1)));
-          for (let i = 0; i < n; i++) W.custom.push({ name: op.animale, desc: op.descrizione || '', loc: [base[0] + (Math.random() - 0.5) * 2, base[1] + (Math.random() - 0.5) * 2], animal: true, kind, parts, phase: Math.random() * 6, id: G.nextId++ });
+          const size = sizeOf(op.scala, `${op.animale} ${op.descrizione || ''}`);
+          for (let i = 0; i < n; i++) W.custom.push({ name: op.animale, desc: op.descrizione || '', loc: [base[0] + (Math.random() - 0.5) * 2, base[1] + (Math.random() - 0.5) * 2], animal: true, kind, parts, size, phase: Math.random() * 6, id: G.nextId++, announced: source !== 'scenario' });
         }
         else W.custom = W.custom.filter((c) => !c.name.toLowerCase().includes(an));
         done.push(`${on ? 'aggiunto' : 'rimosso'}: ${op.animale}`); interruptAll(on ? `è comparso un animale: ${op.animale}` : `un animale non c'è più`);
@@ -1396,7 +1707,7 @@ function applyOps(ops, source) {
         else if (on) {
           const place = PLACES[op.luogo] ? op.luogo : 'spiaggia';
           const parts = Array.isArray(op.forma) ? op.forma.slice(0, 16) : null;
-          W.custom.push({ name: op.nome, desc: op.descrizione || '', use: String(op.uso || '').slice(0, 160), loc: PLACES[place].loc.map((v) => v + (Math.random() - 0.5) * 1.5), id: G.nextId++, parts, portable: op.trasportabile !== false, addedAt: T() });
+          W.custom.push({ name: op.nome, desc: op.descrizione || '', use: String(op.uso || '').slice(0, 160), loc: PLACES[place].loc.map((v) => v + (Math.random() - 0.5) * 1.5), id: G.nextId++, parts, portable: op.trasportabile !== false, addedAt: T(), announced: source !== 'scenario', size: sizeOf(op.scala, `${op.nome} ${op.descrizione || ''}`) }); supplyFromWords(W.custom[W.custom.length - 1]);
           interruptAll(`noti un oggetto che prima non c'era, vicino a ${place}: ${op.nome}`);
         }
         else W.custom = W.custom.filter((c) => !c.name.toLowerCase().includes(n));
@@ -1451,10 +1762,42 @@ function applyOps(ops, source) {
       else if (t === 'nave') { W.shipEvents.push({ day: G.day, h: G.h + 0.05, dur: Number(op.ore) || 1.8, mode: /avvicin|salv|approd/i.test(op.comportamento || '') ? 'approach' : 'pass' }); done.push('una nave in arrivo'); }
       else if (t === 'regia_animali') { const d = String(op.descrizione || '').slice(0, 300); directAnimals(`richiesta dell'osservatore: ${d}`); done.push(`animali: ${d}`); }
       else if (t === 'evento_libero') { if (/cane|gabbian|pellican|granch|squal|delfin|animal|uccell/i.test(String(op.descrizione || '')) || G.world.custom.some((c) => c.animal && String(op.descrizione || '').toLowerCase().includes(c.name.toLowerCase()))) directAnimals(`evento: ${op.descrizione}`); W.freeEvents.push({ t: T(), text: String(op.descrizione || '').slice(0, 300) }); alive().forEach((a) => { if (!a.asleep) remember(a, `succede qualcosa: ${op.descrizione}`); }); interruptAll('sta succedendo qualcosa'); done.push(`evento: ${op.descrizione}`); }
+      else if (t === 'esito_animale') {
+        if (op.da && /mort|uccis|mangiat|divorat|sbranat|ferit/i.test(String(op.esito || '')) && stageAttack(op.animale, op.da, op.esito, op.descrizione)) {
+          const txt = `${op.da} attacca ${op.animale}`; alive().forEach((a) => { if (!a.asleep) remember(a, `vedi: ${txt}`); }); interruptAll(txt); done.push(`${txt} (poi: ${op.esito})`);
+        } else { applyConsequence({ chi: op.animale, esito: op.esito, descrizione: op.descrizione, da: op.da }); done.push(`${op.animale}: ${op.esito}`); }
+      }
+      else if (t === 'partenza') {
+        /* a staged departure: the person walks to the vehicle, boards it, then the vehicle leaves and disappears */
+        const a = byName(op.chi || op.nome); const c = findCustom(String(op.mezzo || op.con || '')); const dir = /mare|acqua|orizzont|nav|barc/i.test(String(op.verso || op.mezzo || '')) ? 'mare' : 'cielo';
+        if (!a || !a.alive || a.departed) done.push('nessuno può partire');
+        else if (!c) { a.departed = { day: G.day, h: G.h, via: String(op.mezzo || 'chissà come') }; chron(`👋 ${a.name} se ne va ${op.descrizione ? '— ' + op.descrizione : ''}`.trim(), 'event'); interruptAll(`${a.name} se n'è andato`); done.push(`${a.name} parte`); }
+        else { a.cur = null; a.inCircle = false; a.circleSeat = null; a.plan = [{ azione: 'usa_oggetto', oggetto: c.name, come: 'sale a bordo', ragionamento: 'parte', forced: true }];
+          stage(0.05, { kind: 'imbarco', who: a.name, obj: c.id, dir, desc: String(op.descrizione || '').slice(0, 160), deadline: T() + BOARD_MAX_HOURS });
+          chron(`🚶 ${a.name} si avvia verso ${c.name}.`, 'act'); interruptAll(`${a.name} va verso ${c.name}`); done.push(`${a.name} sale su ${c.name} e parte`); }
+      }
+      else if (t === 'effetto_visivo') {
+        /* a phenomenon everybody can see: drawn for its whole duration, and part of what each character perceives */
+        const place = PLACES[op.luogo] ? op.luogo : null; const hours = clamp(Number(op.ore) || FX_DEFAULT_HOURS, FX_MIN_HOURS, FX_MAX_HOURS);
+        const col = typeof op.colore === 'string' && /^#?[0-9a-f]{6}$/i.test(op.colore) ? parseInt(op.colore.replace('#', ''), 16) : null;
+        const text = String(op.descrizione || op.cosa || 'qualcosa di strano').slice(0, 200);
+        W.effects = W.effects || [];
+        const live = W.effects.filter((e) => T() < e.until); if (live.length >= FX_MAX_ACTIVE) live.slice(0, live.length - FX_MAX_ACTIVE + 1).forEach((e) => { e.until = T(); });
+        let mvk = String(op.movimento || 'pioggia').toLowerCase(); if (/cad|piov|grandin|precipit|scend/.test(mvk)) mvk = 'pioggia'; // whatever falls from the sky is rain-like
+        const settle = mvk === 'pioggia' && op.resta !== false && !/\bacqua\b/i.test(text + ' ' + (op.cosa || ''));
+        const bouncy = BOUNCY_RE.test(`${op.cosa || ''} ${text}`); const soft = SOFT_FALL_RE.test(`${op.cosa || ''} ${text}`);
+        const stay = settle ? clamp(Math.max(Number(op.resta_ore) || FX_SETTLE_HOURS, fallStayHours(`${op.cosa || ''} ${text}`)), 0.5, 72) : 0;
+        const sameObj = (W.custom || []).some((c) => !c.dead && findCustom(String(op.cosa || ''), [c])); const big = sizeOf(op.scala, text) >= FX_SINGLE_SIZE;
+        if ((sameObj && mvk !== 'pioggia') || big) op.quanti = 1; // one flying saucer is one saucer: only swarms, rain and particles come in numbers
+        W.effects.push({ id: G.nextId++, kind: mvk, settle, bouncy, hard: mvk === 'pioggia' && !soft && !/\bacqua\b/i.test(text + ' ' + (op.cosa || '')), settleUntil: settle ? T() + hours + stay : null, what: String(op.cosa || text).slice(0, 60), text, parts: Array.isArray(op.forma) ? op.forma.slice(0, 8) : null, color: col, count: clamp(Math.round(Number(op.quanti) || FX_DEFAULT_COUNT), 1, FX_MAX_COUNT), size: sizeOf(op.scala, text), loc: place ? PLACES[place].loc.slice() : null, radius: clamp(Number(op.raggio) || FX_PLACE_RADIUS, 1, 20), from: T(), until: T() + hours });
+        alive().forEach((a) => { if (!a.asleep) remember(a, `vedi: ${text}`); }); interruptAll(text);
+        done.push(`si vede: ${text}`);
+      }
       else if (t === 'cambia_stato') { const a = byName(op.nome); if (a) { ['sat', 'hyd', 'en', 'hp', 'mente'].forEach((k) => { if (op[k] != null) a.stats[k] = clamp(Number(op[k])); }); done.push(`stato di ${a.name} modificato`); } }
     } catch (e) { console.error(e); }
   });
-  if (done.length && source !== 'scenario' && source !== 'evento') { G.interventions.push({ day: G.day, h: G.h, text: source, done }); chron(`⚡ Intervento divino: ${done.join('; ')}`, 'god'); }
+  if (done.length && source === 'scena') chron(`👁 Sull'isola ora c'è: ${done.map((d) => d.replace(/^aggiunt[oa]: /, '')).join('; ')}`, 'god');
+  else if (done.length && source !== 'scenario' && source !== 'evento') { G.interventions.push({ day: G.day, h: G.h, text: source, done }); chron(`⚡ Intervento divino: ${done.join('; ')}`, 'god'); }
   else if (done.length && source === 'evento') chron(`🌊 ${done.join('; ')}`, 'event');
   emit('onChange'); save();
   setTimeout(completeObjects, 0);
@@ -1468,12 +1811,13 @@ Persone: ${people}. Luoghi: ${Object.keys(PLACES).join(', ')}.
 Operazioni disponibili (usa solo queste, anche più di una):
 {"tipo":"meteo","meteo":"temporale|pioggia|caldo|bonaccia|vento|freddo|nebbia","ore":n (se l'osservatore non indica una durata, 2-4 ore; giorni interi solo se li chiede: 7 giorni = 168),"pioggia":0-1 opzionale,"vento":0-1 opzionale,"temperatura":°C opzionale,"mare":"calmo|poco mosso|mosso|agitato" opzionale}
   ← più operazioni meteo nella stessa richiesta si SOMMANO (es. temporale + freddo = pioggia, vento e freddo insieme); al termine il meteo torna da solo al suo andamento naturale
-{"tipo":"aggiungi_persona","nome":"...","sesso":"m|f","eta":n,"categoria":"adulto|bambino|anziano","memoria":"normale|dimentica ogni notte","carattere":"breve descrizione, professione, storia","arrivo":"come arriva"}
+{"tipo":"aggiungi_persona","nome":"...","sesso":"m|f","eta":n,"categoria":"adulto|bambino|anziano","memoria":"normale|dimentica ogni notte","carattere":"breve descrizione, professione, storia","aspetto":"com'è fatto e vestito, con tutti i dettagli della richiesta (colore, teste, gambe, braccia, altezza)","arrivo":"come arriva"}
 {"tipo":"uccidi","nome":"...","causa":"..."}  {"tipo":"rimuovi_persona","nome":"..."}
-{"tipo":"aggiungi_animale","animale":"cane|granchi|squalo|delfino|capra|pappagallo|qualsiasi altro animale","quanti":n,"descrizione":"...","luogo":"...","movimento":"cammina|vola|nuota|striscia","forma":[parti]}
+{"tipo":"aggiungi_animale","animale":"cane|granchi|squalo|delfino|capra|pappagallo|qualsiasi altro animale","quanti":n,"descrizione":"...","luogo":"...","movimento":"cammina|vola|nuota|striscia","scala":1 (taglia rispetto al normale: 4 se enorme, 0.4 se minuscolo),"forma":[parti]}
   ← per ogni animale diverso da cane/granchi/squalo DEVI dare "forma" (stesse regole degli oggetti: 3–14 solidi, misure reali in metri, origine a terra, y in alto, la TESTA verso +z) così si riconosce: es. capra = corpo box, 4 zampe cil, testa box, corna coni.
+{"tipo":"esito_animale","animale":"...","esito":"morto|mangiato|ferito","da":"chi l'ha ucciso, mangiato o ferito (animale o persona)","descrizione":"cosa si vede"}  ← usala SEMPRE quando un animale muore, viene ucciso, mangiato o ferito; con "da" è un TENTATIVO: l'esito reale lo decide il gioco con i rapporti di forza (taglia, armi, numero, condizioni), quindi scrivi l'intenzione, non inventare chi vince: «mangiato» vuol dire ucciso e poi mangiato (resta la carcassa finché lo mangia, poi le ossa)
 {"tipo":"regia_animali","descrizione":"cosa succede tra gli animali o tra animali e persone, anche complesso (es. i gabbiani attaccano il cane; il cane insegue i granchi; lo squalo si avvicina a chi nuota)"}  ← usala per interazioni e comportamenti che non sono una singola azione semplice: deciderà il regista  {"tipo":"rimuovi_animale","animale":"..."}
-{"tipo":"aggiungi_oggetto","nome":"canna|ascia|coltello|pallone|taccuino|lancia|fuoco|legna|cocco|qualsiasi altro oggetto","descrizione":"...","luogo":"...","trasportabile":true|false,"uso":"come lo userebbe una persona e cosa le dà (es. ci si siede e ci si dondola; svago, calma)","forma":[parti]}
+{"tipo":"aggiungi_oggetto","nome":"canna|ascia|coltello|pallone|taccuino|lancia|fuoco|legna|cocco|qualsiasi altro oggetto","descrizione":"...","luogo":"...","trasportabile":true|false,"uso":"come lo userebbe una persona e cosa le dà (es. ci si siede e ci si dondola; svago, calma)","scala":1 (4 se enorme),"forma":[parti]}
   ← per ogni oggetto NON tra canna/ascia/coltello/pallone/taccuino/lancia/fuoco/legna/cocco DEVI dare "forma": 2–14 solidi semplici che lo disegnano in modo riconoscibile, misure reali in metri, origine a terra al centro dell'oggetto, y verso l'alto.
   Ogni parte: {"f":"box|cil|sfera|cono","d":[larghezza,altezza,profondità] per box, [raggio,altezza] per cil/cono, [raggio] per sfera,"p":[x,y,z] centro della parte,"r":[gradi x,y,z] opzionale,"c":"#rrggbb"}
   Es. altalena: 2 pali cil [0.06,2.2] a x=±0.9 y=1.1, traversa cil [0.05,2] r [0,0,90] y=2.2, 2 corde cil [0.01,1.6] a x=±0.25 y=1.4, seggiolino box [0.6,0.05,0.25] y=0.6 — trasportabile false.
@@ -1484,13 +1828,23 @@ Operazioni disponibili (usa solo queste, anche più di una):
 {"tipo":"azione_animale","animale":"cane|nome dell'animale","azione":"cosa fa (es. si tuffa in mare, scappa sulla collina, dorme, abbaia, scava, gioca col pallone, segue Marta)","luogo":"...","chi":"nome se segue qualcuno","ore":n}  ← usala SEMPRE quando la richiesta dice cosa deve FARE un animale
 {"tipo":"risorsa","cosa":"sorgente|cisterna|frutteto|viveri|fuoco","quante":n,"luogo":"... (fuoco = il fuoco del campo diventa perenne)","visibile":true (la notano subito tutti) | false (da scoprire)}  ← per nuove fonti di acqua o cibo stabili sull'isola
 {"tipo":"messaggio_in_bottiglia","testo":"..."}  {"tipo":"nave","comportamento":"passa|si avvicina"}
+{"tipo":"partenza","chi":"persona che se ne va","mezzo":"oggetto su cui sale (es. disco volante, barca) oppure vuoto","verso":"cielo|mare","descrizione":"..."}  ← usala SEMPRE quando qualcuno sale su un mezzo e se ne va: si vede camminare, salire e il mezzo partire; NON usare effetto_visivo né rimuovi_persona per questo
+{"tipo":"effetto_visivo","cosa":"che cosa si vede (es. cacca che piove, luci verdi, fumo viola, sciame di farfalle)","descrizione":"frase che descrive ciò che si vede","movimento":"pioggia (cade dal cielo) | sale | vortice | esplosione | bagliore | nuvola | volo (vola in giro)","forma":[1-6 parti di UN elemento, stesse regole degli oggetti],"colore":"#rrggbb","quanti":10-120,"scala":1,"luogo":"... oppure vuoto per tutta l'isola","ore":n,"resta_ore":n (quanto resta a terra ciò che cade)}  ← per ogni fenomeno che si VEDE e non è un oggetto fermo né il meteo normale; mai per muovere un oggetto che esiste già (un disco volante resta UNO)
 {"tipo":"evento_libero","descrizione":"qualsiasi altro evento che i personaggi percepiscono"}
 {"tipo":"cambia_stato","nome":"...","sat":0-100,"hyd":0-100,"en":0-100,"hp":0-100,"mente":0-100}
 Richiesta: """${String(text).slice(0, 800)}"""
 Se l'animale non c'è ancora, aggiungilo prima con aggiungi_animale. Usa evento_libero solo per ciò che nessun'altra operazione può fare.
+TUTTO CIÒ CHE ESISTE VIENE DISEGNATO: ogni cosa fisica che la richiesta fa comparire (oggetto, veicolo, costruzione, animale, creatura, persona) va aggiunta con aggiungi_oggetto, aggiungi_animale o aggiungi_persona con la sua forma, anche quando arriva con un evento (es. «atterra un disco volante» = aggiungi_oggetto disco volante con forma + evento_libero per l'atterraggio). Esseri che parlano e decidono (un alieno, un robot) = aggiungi_persona.
+TUTTO CIÒ CHE SI VEDE VIENE DISEGNATO: ogni fenomeno visibile (piove qualcosa che non è acqua, luci, fumo colorato, esplosioni, sciami, cose che volano) va dato con effetto_visivo, anche insieme a meteo ed evento_libero (es. «piove cacca» = effetto_visivo pioggia con la forma di un pezzetto di cacca marrone + evento_libero; ciò che cade resta da solo a terra per qualche ora: aggiungi un oggetto solo per qualcosa di grosso che si può usare).
 Rispondi SOLO JSON: {"operazioni":[...],"risposta":"breve conferma in italiano di cosa farai"}`;
   const out = await ask('god mode', prompt, 'quick');
-  const done = applyOps(out.operazioni || [], text);
+  const ops = out.operazioni || []; const n0 = G.interventions.length;
+  const done = applyOps(ops, text);
+  const rec = G.interventions.length > n0 ? G.interventions[G.interventions.length - 1] : null; if (rec) { rec.free = true; rec.drawn = true; }
+  /* a request that brought nothing with a body gets a second look, so nothing it makes present stays invisible */
+  /* every request gets a second look: a person, an animal or a phenomenon named next to something the interpreter
+     did add would otherwise be lost (it only adds what is still missing, so a complete answer costs one light call) */
+  try { done.push(...await materialize(text)); } catch (e) { if (rec) rec.drawn = false; }
   return { reply: out.risposta || '', done };
 }
 
@@ -1512,7 +1866,7 @@ function save() {
   G.saveError = 9; if (!saveWarned) { saveWarned = true; emit('onEvent', { kind: 'fatal', text: '⚠ Non riesco più a salvare la partita: lo spazio del browser è pieno. Scarica la cronaca e il romanzo per non perdere niente.' }); }
 }
 function loadSaved() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
-function restore(obj) { G = obj; G.running = false; ensureRes(); if (G.world.crateOpened == null) G.world.crateOpened = true; G.agents.forEach((a) => { if (a.aware == null) a.aware = 3; }); (G.world.custom || []).forEach((c) => { if (c.animal && !c.kind) c.kind = classifyAnimal(c.name); if (c.kind && c.phase == null) c.phase = Math.random() * 6; }); G.circleNow = null; G.agents.forEach((a) => { a.thinking = false; a.inCircle = false; a.circleSeat = null; if (a.asleep && a.nightSleep == null) a.nightSleep = true; }); emit('onChange'); return G; }
+function restore(obj) { G = obj; replayReset(); G.running = false; ensureRes(); if (!G.world.effects) G.world.effects = []; if (!G.world.timeline) G.world.timeline = []; if (G.world.crateOpened == null) G.world.crateOpened = true; G.agents.forEach((a) => { if (a.aware == null) a.aware = 3; }); (G.world.custom || []).forEach((c) => { if (c.size == null) c.size = sizeOf(null, `${c.name} ${c.desc || ''}`); if (c.addedAt != null && !c.supply) supplyFromWords(c); if (!c.animal && c.dead == null && /^(carcassa|corpo) d/i.test(c.name)) c.dead = true; if (c.animal && (!c.kind || c.kind === 'object')) c.kind = classifyAnimal(c.name); if (c.kind && c.phase == null) c.phase = Math.random() * 6; }); G.circleNow = null; G.agents.forEach((a) => { if (!a.look && !a.lookChecked && /alien|robot|androide|mostro|creatur|demone|fantasm|zombi|vampir|gigante|teste|gambe|braccia|tentacol|antenn|coda|blu\b|verde|viola/i.test(`${a.name} ${a.persona || ''}`)) { a.needsLook = true; a.lookText = `${a.name}. ${a.persona || ''}`.slice(0, 500); } a.lookChecked = true; }); G.agents.forEach((a) => { a.thinking = false; a.inCircle = false; a.circleSeat = null; if (a.asleep && a.nightSleep == null) a.nightSleep = true; }); emit('onChange'); return G; }
 function clearSaved() { try { localStorage.removeItem(KEY); } catch (e) {} }
 // throw the current game away for good (nothing can save it again on the way out)
 function discard() { discarded = true; G = null; clearSaved(); }
@@ -1521,7 +1875,7 @@ let discarded = false;
 /*__ENV__*/
 
 window.ENG = {
-  get G() { return G; }, newGame, stepTime, weatherNow, applyOps, godText, PLACES, PRESETS, fmtH, T, alive, byName, listeners,
-  setSample(s) { SAMPLE = s; }, discard, directAnimals, addPrediction, SCENARIOS, MEDALS, tideLevel, moonLight, seaBrings, interview, analyze, pickDrift, classifyAnimal, doingText, hasSample: () => !!SAMPLE, save, loadSaved, restore, clearSaved, decide, buildPrompt, endGame, whisper, carriedOf, bodyDecay, moodEmoji, nameOfPlace, nameOfAnimal, SPECT, startCircle, stopCircle, groupStats, addPerson, thinkMode, novelDays, novelMissing, novelChapter, novelTitle, rateWait: () => (coolUntil > Date.now() ? coolUntil : 0), endWeather() { const o = G.wxOverride; if (!o || T() >= o.to) return false; G.wxOverride = null; chron(`🌤 Il tempo torna quello naturale (era: ${String(o.w.label || 'meteo forzato').toLowerCase()}).`, 'god'); interruptAll('il tempo cambia: torna come prima'); save(); emit('onChange'); return true; }, editPerson, CIRCLE_TOPICS, _fun: { funCreate, funPlay, funPropose, speak, fixNames, funName, funSketch, funActionDone, startSpect, cleanSvg }, AGES: ['Naufrago', 'Sopravvissuto', 'Abitante', 'Costruttore', 'Salvezza'], fogTick, sightOf, fowExplored, FOW_N, fowR: () => (G ? fowR() : 1),
+  get G() { return G; }, _tools: { toolFor, helpText, needsText, relieve, hitBy }, replay: { clips: () => (G && G.world.replay && G.world.replay.v === REPLAY_V ? G.world.replay.clips : []), last: replayLast, setPaused: replaySetPaused, paused: replayPaused, STEP_H: REPLAY_STEP_H }, _combat: { fighter, strength, realFight }, show: { state: () => SH(), publicVote, openFinal, resolveFinal, rushMode, runChallenge, runCouncil, runElimination, runConfessionals, showHour, TWISTS }, _polis: { polisApply, polisAfterAction, polisHour, polisBlock, trade, teach, judge, gossip, settleVotes, onDeath }, _soc: { buildHut, hutNear, moveObject, carryCheck, hideThing, takeFromCache, cachesHour, cachesText, animalHunts, huntStep, eatFlesh, tabooText, objectMass, carryKg }, _nature: { walkFactor, workFactor, treatFromAction, hazardAfterAction, wildHour, dietOf, eatDiet, limitsText }, _say: speak, _mind: { mindTry, mindApply, problemsText, mapText, traitsOf, shareKnowledge }, newGame, stepTime, weatherNow, applyOps, godText, seaGlowOn, prod: { startChallenge, penalty, anonNote, quickPoll, prodPackage, reward, placeBet, state: () => CM(), PRIZES, PENALTIES, talentNight, comedyAfterAction, distort, _t: { doPrank, animalPrankHour, nightHour, comedyOverhear, judgeChallenge, judgeBets, comedyText } }, PLACES, PRESETS, fmtH, T, alive, byName, listeners,
+  setSample(s) { SAMPLE = s; }, discard, directAnimals, addPrediction, SCENARIOS, MEDALS, tideLevel, moonLight, seaBrings, interview, analyze, pickDrift, classifyAnimal, doingText, hasSample: () => !!SAMPLE, save, loadSaved, restore, clearSaved, decide, buildPrompt, endGame, whisper, carriedOf, bodyDecay, moodEmoji, nameOfPlace, nameOfAnimal, SPECT, startCircle, stopCircle, groupStats, addPerson, thinkMode, novelDays, novelMissing, novelChapter, novelTitle, rateWait: () => (coolUntil > Date.now() ? coolUntil : 0), endWeather() { const o = G.wxOverride; if (!o || T() >= o.to) return false; G.wxOverride = null; chron(`🌤 Il tempo torna quello naturale (era: ${String(o.w.label || 'meteo forzato').toLowerCase()}).`, 'god'); interruptAll('il tempo cambia: torna come prima'); save(); emit('onChange'); return true; }, editPerson, CIRCLE_TOPICS, _mat: () => materializePending(), _carcass: (w) => carcassHour(w || weatherNow()), _bury: (a) => { const c = carcassNear(a); return c ? buryCarcass(a, c) : null; }, _fun: { funCreate, funPlay, funPropose, speak, fixNames, funName, funSketch, funActionDone, startSpect, cleanSvg }, AGES: ['Naufrago', 'Sopravvissuto', 'Abitante', 'Costruttore', 'Salvezza'], fogTick, sightOf, fowExplored, FOW_N, fowR: () => (G ? fowR() : 1),
 };
 })();

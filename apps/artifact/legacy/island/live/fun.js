@@ -11,7 +11,7 @@ function funGesture(a, g) {
   a.gesture = { text: m[1], emoji: m[2], anim: m[3], n: (a.gesture ? a.gesture.n : 0) + 1, day: G.day, h: G.h };
 }
 const MOODS = [[/felic|gioi|content|allegr|euforic/, '😊'], [/speran|fiduc|ottimis/, '🙂'], [/sollievo|sollev/, '😌'], [/calm|seren|pace/, '😌'], [/curios|stupor|meravigl/, '🧐'], [/orgogli|soddisf|fier/, '😤'],
-  [/trist|malincon|nostalg/, '😔'], [/sol[oa]\b|abbandon|isolat/, '🥺'], [/paur|terror|spavent/, '😨'], [/ansi|preoccup|agit|inquiet/, '😟'], [/rabbi|furi|irrit|frustr/, '😠'], [/dispera|sconfort|vuot/, '😩'], [/stanc|esaust|sfinit|sonno/, '😴'], [/confus|smarr/, '😵‍💫'], [/fame/, '🤤'], [/sete/, '🥵']];
+  [/trist|malincon|nostalg/, '😔'], [/sol[oa]\b|abbandon|isolat/, '🥺'], [/paur|terror|spavent/, '😨'], [/ansi|preoccup|agit|inquiet/, '😟'], [/rabbi|furi|irrit|frustr/, '😠'], [/dispera|sconfort|vuot/, '😩'], [/stanc|esaust|sfinit|sonno/, '🥱'], [/confus|smarr/, '😵‍💫'], [/fame/, '🤤'], [/sete/, '🥵']];
 function moodEmoji(a) { const e = String(a.emotion || '').toLowerCase(); const m = MOODS.find((x) => x[0].test(e)); return m ? m[1] : ''; }
 
 /* names the characters give to places, animals and things */
@@ -53,7 +53,7 @@ function funHabit(a, h) {
   const s = String(h || '').trim(); if (s.length < 4 || /^null$/i.test(s)) return; a.habits = a.habits || [];
   const key = s.toLowerCase().slice(0, 18); if (a.habits.some((x) => x.text.toLowerCase().slice(0, 18) === key)) return;
   a.habits.push({ text: s.slice(0, 120), day: G.day }); if (a.habits.length > 6) a.habits.shift();
-  chron(`🔁 ${a.name} si accorge di un'abitudine: ${s.slice(0, 120)}`, 'event');
+  chron(`🔁 ${a.name} si accorge di un'abitudine: ${s.slice(0, 120)}`, 'act');
   const W = G.world; const l = s.toLowerCase();
   if (/tacc|segn.*giorn|cont.*giorn|incid.*giorn|calendario/.test(l) && !W.tally) W.tally = { by: a.name, start: G.day };
   if (/(sass|pietr|ciottol|conchigl)/.test(l) && /(torr|pil|impil|scult|cumul|ometto|cerchi|spiral|disegn|allin)/.test(l)) W.cairns = Math.max(W.cairns || 0, 1);
@@ -187,7 +187,8 @@ function useSupply(a, c) {
     chron(`🔥 ${a.name} si scalda al ${c.name}${cooked}.`, 'act'); return `ti sei scaldato al ${c.name}${cooked}`; }
   if (s.kind === 'acqua') { a.stats.hyd = 100; if (hasGear(a, /bottigli/)) a.bottleWater = 3; if (!s.perenne) s.left -= 1; chron(`💧 ${a.name} beve da ${c.name}.`, 'act'); return `hai bevuto a sazietà da ${c.name}${hasGear(a, /bottigli/) ? ' e hai riempito la bottiglia' : ''}`; }
   const n = Math.min(s.perenne ? 3 : s.left, 3); if (!s.perenne) s.left -= n; a.stats.sat = clamp(a.stats.sat + 14 * n); a.stats.umore = clamp(a.stats.umore + 4); a.ateOnce = true;
-  chron(`🍽 ${a.name} mangia da ${c.name}${s.perenne ? '' : ` (ne restano ${Math.floor(s.left)})`}.`, 'act'); return `hai mangiato da ${c.name}: ti senti sazio${s.perenne ? '' : `; ne restano ${Math.floor(s.left)} porzioni`}`;
+  const risk = typeof riskyMeal === 'function' ? riskyMeal(a, c) : ''; /* unknown or raw finds can make you sick */
+  chron(`🍽 ${a.name} mangia da ${c.name}${s.perenne ? '' : ` (ne restano ${Math.floor(s.left)})`}${risk ? ': ' + risk.replace(/^; /, '') : ''}.`, 'act'); return `hai mangiato da ${c.name}: ti senti sazio${s.perenne ? '' : `; ne restano ${Math.floor(s.left)} porzioni`}${risk}`;
 }
 function suppliesTick() { // discovery on the way, and daily regrowth
   const res = G.world.custom.filter((c) => c.supply); if (!res.length) return;

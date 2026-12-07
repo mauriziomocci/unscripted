@@ -609,6 +609,7 @@ JSON: {"titolo":"","rapporto_comando":"","confronto":"","ritratti":[{"nome":"","
     G.rhythm = rhythmOf(G); step('situazione'); log(G, 'sys', `— Turno ${G.turn} · ${G.rhythm} —`);
     // 1. world: due clock events, director requests, otherwise every 3 turns
     const due = G.bible.orologio.filter((o) => !o.done && o.turno <= G.turn + G.clockShift);
+    if ((G.gags || 0) < SHIP_GAG_MAX && G.turn > 2 && rnd(G, 'world') < SHIP_GAG_CHANCE) director.gag(G);
     const directives = G.director.free.splice(0);
     if (due.length || directives.length || G.turn % 3 === 0) {
       step('mondo'); const out = await ask('mondo', promptWorld(G, due, directives), 'main'); due.forEach((o) => { o.done = true; });
@@ -729,6 +730,17 @@ JSON: {"titolo":"","rapporto_comando":"","confronto":"","ritratti":[{"nome":"","
   }
 
   /* ---------- director levers ---------- */
+  /** Comic incidents on board: harmless, no tactical effect. Chance per turn of a spontaneous one and most per mission. */
+  const SHIP_GAG_CHANCE = 0.08, SHIP_GAG_MAX = 3;
+  const SHIP_GAGS = [
+    (n) => `il replicatore della mensa serve a ${n} una zuppa blu al posto del caffè, e insiste che è caffè`,
+    (n) => `una porta scorrevole si chiude sulla manica di ${n}, che resta incastrato per qualche secondo davanti a tutti`,
+    () => 'un difetto della gravità artificiale fa galleggiare per un attimo le tazze sul ponte',
+    () => 'l\'interfono di bordo trasmette per sbaglio una canzoncina da ascensore in tutta la nave',
+    (n) => `il computer di bordo capisce male un comando di ${n} e spegne le luci della sua postazione`,
+    (n) => `il robot di manutenzione segue ${n} ovunque scambiandolo per un guasto da riparare`,
+  ];
+  const comicPrefix = 'Piccolo incidente comico a bordo, innocuo e senza conseguenze tattiche (gli ufficiali reagiscono come vogliono): ';
   const director = {
     command(G, text) { const t = str(text, 300); if (t) { G.director.command.push(t); log(G, 'command', t, { who: 'Comando della Flotta' }); G.amend.push({ t: G.turn, text: 'Ordine del Comando: ' + t, effects: 'nei prossimi prompt' }); } },
     breakdown(G, sys) { const s = SYSTEMS.includes(sys) ? sys : SYSTEMS[Math.floor(rnd(G, 'world') * SYSTEMS.length)]; G.ship.systems[s] = G.ship.systems[s] === 'ok' ? 'danneggiato' : 'fuori uso'; log(G, 'world', `⚠ Avaria: ${s} ${G.ship.systems[s]}`); G.amend.push({ t: G.turn, text: 'Avaria decisa dalla regia', effects: `${s} ${G.ship.systems[s]}` }); G.flags.__newEvent = true; },
@@ -738,6 +750,14 @@ JSON: {"titolo":"","rapporto_comando":"","confronto":"","ritratti":[{"nome":"","
     reveal(G) { const f = G.bible.fatti.find((x) => !G.known.includes(x)) || G.bible.verita; if (!G.known.includes(f)) G.known.push(str(f, 220)); log(G, 'world', `📡 Sui sensori compare un dettaglio: «${str(f, 220)}»`); G.amend.push({ t: G.turn, text: 'Rivelato un frammento', effects: str(f, 220) }); },
     clash(G, a, b) { if (a && b && a !== b) { G.director.clash = [a, b]; G.amend.push({ t: G.turn, text: `Scontro di carattere tra ${a} e ${b}`, effects: 'nel prossimo consiglio' }); } },
     free(G, text) { const t = str(text, 300); if (t) G.director.free.push(t); },
+    /** A comic incident on board, chosen with the world stream so replays stay reproducible. */
+    gag(G) { const crew = alive(G); if (!crew.length) return; const n = crew[Math.floor(rnd(G, 'world') * crew.length)].name; const t = SHIP_GAGS[Math.floor(rnd(G, 'world') * SHIP_GAGS.length)](n); G.gags = (G.gags || 0) + 1; G.director.free.push(comicPrefix + t); log(G, 'director', `😂 Incidente comico in arrivo: ${t}.`); },
+    /** A supply capsule from the base with an object chosen by the director. */
+    pack(G, what) { const w = str(what, 160); if (!w) return; G.director.free.push(`Arriva nell'hangar una capsula di rifornimento della base: dentro c'è ${w}, con un biglietto del Comando. L'equipaggio la apre e decide cosa farne.`); log(G, 'director', `📦 Capsula della base in arrivo: ${w}.`); },
+    /** Praise or reprimand from Fleet Command: it changes the officer's mood and everyone hears it. */
+    praise(G, name, star) { const c = G.crew.find((x) => x.name === name && !x.dead); if (!c) return; c.mood = star ? 'fiero' : 'punto nel vivo'; log(G, 'command', star ? `⭐ Encomio del Comando per ${name}.` : `🍋 Richiamo ufficiale del Comando per ${name}.`, { who: 'Comando della Flotta' }); G.amend.push({ t: G.turn, text: star ? `Encomio a ${name}` : `Richiamo a ${name}`, effects: c.mood }); },
+    /** A light penalty from the director: an extra chore the officer must mention or carry out. */
+    penalty(G, name, what) { if (!G.crew.some((c) => c.name === name && !c.dead)) return; const w = str(what, 120) || 'un turno extra a pulire i filtri dell\'aria'; G.director.whispers[name] = `ti hanno appena assegnato per punizione ${w}: ne parli, protesti o lo accetti, a modo tuo`; log(G, 'director', `🎭 Penitenza per ${name}: ${w}.`); },
     /** Sets (or clears, with an empty mood) how an officer feels; every later prompt about them carries it. */
     mood(G, name, mood) { const c = G.crew.find((x) => x.name === name && !x.dead); if (!c) return; c.mood = str(mood, 40) || null;
       log(G, 'director', c.mood ? `${name} adesso è ${c.mood}.` : `${name} torna al suo umore di sempre.`); G.amend.push({ t: G.turn, text: `Umore di ${name}`, effects: c.mood || 'normale' }); },

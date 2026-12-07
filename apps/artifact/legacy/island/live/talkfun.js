@@ -134,17 +134,60 @@ Rispondi SOLO con JSON: {"chi":"...","a":"nome dell'ospite preso di mira","dice"
 }
 
 /* ---------- replay of the best moments at the end ---------- */
-async function tsReplay() {
-  const s = TS.s; if (!s || TS.replaying) return; const best = tsBest(5).sort((a, b) => (a.t || 0) - (b.t || 0)); if (!best.length) return;
-  TS.replaying = true; const tag = document.createElement('div'); tag.className = 'tsReplayTag'; tag.textContent = '⏪ REPLAY · i momenti migliori'; ($('tsCenter') || document.body).appendChild(tag);
-  try { for (let i = 0; i < best.length; i++) { tag.textContent = `⏪ REPLAY · ${i + 1}/${best.length}`; const l = Object.assign({}, best[i], { replay: true }); await tsShowLine(l); if (l.chorus && TS.three) l.chorus.forEach((c, k) => setTimeout(() => TS.three.murmur(c.n, c.t, 'p'), 300 + k * 500)); await new Promise((r) => setTimeout(r, 700)); } }
-  finally { tag.remove(); TS.replaying = false; }
+/* ---------- replay with sports-style controls ----------
+ * A talk show is made of lines, so the "frames" of its replay are lines: the best moments or the whole episode.
+ * The player only re-shows stored lines (no model call) and never changes the transcript.
+ */
+/** Replay speeds: slow motion to fast. */
+const TS_REPLAY_SPEEDS = [0.5, 1, 2];
+/** Pause between replayed lines (ms at 1x). */
+const TS_REPLAY_GAP_MS = 700;
+const TSR = { list: [], i: 0, playing: false, gen: 0, bar: null, tag: null, wasRunning: false };
+function tsReplayPick(mode) { const s = TS.s; return mode === 'tutto' ? s.lines.filter((l) => !l.sys && !l.offair) : tsBest(5).sort((a, b) => (a.t || 0) - (b.t || 0)); }
+/** Opens the replay. mode: 'momenti' (best moments) or 'tutto' (whole episode so far). */
+async function tsReplay(mode) {
+  const s = TS.s; if (!s) return; if (TS.replaying) tsReplayStop(); const list = tsReplayPick(mode || 'momenti'); if (!list.length) { toastMsg('Ancora niente da rivedere.'); return; }
+  TSR.wasRunning = !!TS.running; if (TS.running) { TS.running = false; tsRenderTop(); } /* the live show waits while the replay plays */
+  TS.replaying = true; TSR.list = list; TSR.i = 0; TSR.mode = mode || 'momenti'; TS.replaySpeed = 1; TSR.playing = true;
+  const host = $('tsCenter') || document.body;
+  TSR.tag = document.createElement('div'); TSR.tag.className = 'tsReplayTag'; host.appendChild(TSR.tag);
+  TSR.bar = document.createElement('div'); TSR.bar.className = 'tsReplayBar'; host.appendChild(TSR.bar);
+  tsReplayBar(); tsReplayRun();
+}
+function tsReplayBar() {
+  const b = TSR.bar; if (!b) return; const n = TSR.list.length;
+  TSR.tag.textContent = `⏪ REPLAY · ${TSR.mode === 'tutto' ? 'la puntata' : 'i momenti migliori'} · ${TSR.i + 1}/${n}`;
+  b.innerHTML = `<input type="range" min="0" max="${n - 1}" step="1" value="${TSR.i}" aria-label="Battuta del replay"><div class="ctl"><button data-r="start" title="Dall'inizio">⏮</button><button data-r="prev" title="Battuta precedente">◀︎|</button><button data-r="play" title="Play o pausa">${TSR.playing ? '❚❚' : '▶'}</button><button data-r="next" title="Battuta successiva">|▶︎</button>${TS_REPLAY_SPEEDS.map((v) => `<button data-sp="${v}" class="${v === TS.replaySpeed ? 'on' : ''}" title="${v < 1 ? 'Rallentatore' : 'Velocità'}">${v}×</button>`).join('')}<button data-r="mode" title="Passa tra i momenti migliori e tutta la puntata">${TSR.mode === 'tutto' ? '⭐ Solo i momenti' : '📼 Tutta la puntata'}</button><button data-r="live" class="live" title="Chiudi il replay">🔴 Torna in diretta</button></div>`;
+  b.querySelector('input').oninput = (e) => tsReplayGo(Number(e.target.value), false);
+  b.querySelectorAll('[data-sp]').forEach((x) => { x.onclick = () => { TS.replaySpeed = Number(x.dataset.sp); tsReplayBar(); }; });
+  b.querySelectorAll('[data-r]').forEach((x) => { x.onclick = () => { const r = x.dataset.r;
+    if (r === 'start') tsReplayGo(0, true); else if (r === 'prev') tsReplayGo(TSR.i - 1, true); else if (r === 'next') tsReplayGo(TSR.i + 1, true);
+    else if (r === 'play') { TSR.playing = !TSR.playing; if (TSR.playing && TSR.i >= TSR.list.length - 1 && !TS.cutCurrent) TSR.i = 0; tsReplayBar(); if (TSR.playing) tsReplayRun(); }
+    else if (r === 'mode') { const m = TSR.mode === 'tutto' ? 'momenti' : 'tutto'; const was = TSR.wasRunning; tsReplayStop(true); tsReplay(m); TSR.wasRunning = was; /* switching mode keeps the live state to restore */ }
+    else if (r === 'live') tsReplayStop(); }; });
+}
+/** Jumps to a line: the one on screen is cut, the new one is shown. play: keep playing from there. */
+function tsReplayGo(i, play) { TSR.i = Math.max(0, Math.min(TSR.list.length - 1, i)); TSR.playing = !!play; TSR.gen++; if (TS.cutCurrent) TS.cutCurrent(); tsReplayBar(); tsReplayRun(); }
+async function tsReplayRun() {
+  const gen = ++TSR.gen;
+  while (TS.replaying && gen === TSR.gen && TSR.i < TSR.list.length) {
+    const l = Object.assign({}, TSR.list[TSR.i], { replay: true }); tsReplayBar(); await tsShowLine(l);
+    if (l.chorus && TS.three) l.chorus.forEach((c, k) => setTimeout(() => TS.three.murmur(c.n, c.t, 'p'), 300 + k * 500));
+    if (!TS.replaying || gen !== TSR.gen || !TSR.playing) return;
+    await new Promise((r) => setTimeout(r, TS_REPLAY_GAP_MS / (TS.replaySpeed || 1)));
+    if (gen !== TSR.gen) return; if (TSR.i >= TSR.list.length - 1) { TSR.playing = false; tsReplayBar(); return; } TSR.i++;
+  }
+}
+/** Closes the replay; the live show resumes if it was running. keep: reopening in another mode. */
+function tsReplayStop(keep) {
+  TSR.gen++; if (TS.cutCurrent) TS.cutCurrent(); if (TSR.tag) TSR.tag.remove(); if (TSR.bar) TSR.bar.remove(); TSR.tag = TSR.bar = null; TS.replaying = false; TS.replaySpeed = 1;
+  if (!keep && TSR.wasRunning && TS.s && !TS.s.ended && !TS.running) { TS.running = true; tsRenderTop(); tsLoop(); } if (!keep) TSR.wasRunning = false;
 }
 
 /* ---------- controls ---------- */
 function tsFunFill() {
   const s = TS.s; if (!s || !$('tsMomTo')) return; const g = s.guests.filter((x) => !x.left).map((x) => `<option>${esc(x.name)}</option>`).join('');
-  ['tsMomTo', 'tsDuelA', 'tsDuelB'].forEach((id, i) => { const el = $(id); const v = el.value; el.innerHTML = g; if (v) el.value = v; else if (id === 'tsDuelB' && el.options[1]) el.selectedIndex = 1; });
+  ['tsMomTo', 'tsDuelA', 'tsDuelB'].forEach((id, i) => { const el = $(id); const v = el.value; el.innerHTML = g; if (v) el.value = v; else if (id === 'tsDuelB' && el.options[1]) el.selectedIndex = 1; }); tsComedyFill();
 }
 function tsFunWire(pl) {
   pl.querySelectorAll('[data-claque]').forEach((b) => { b.onclick = () => tsClaque(b.dataset.claque); });
@@ -154,3 +197,32 @@ function tsFunWire(pl) {
   $('tsMomOff').onclick = () => tsMoment('fuorionda');
   pl.querySelectorAll('[data-twist]').forEach((b) => { b.onclick = () => tsTwist(b.dataset.twist); });
 }
+
+/* ---------- comedy in the studio: gags, packages, penalties, stars and lemons ---------- */
+/** Chance of a spontaneous studio gag after each spoken line, and most gags per episode. */
+const TS_GAG_CHANCE = 0.05, TS_GAG_MAX = 3;
+const TS_GAGS = [
+  (g, h) => `La sedia di ${g} cigola rumorosamente a ogni movimento: il pubblico ridacchia.`,
+  (g) => `Il microfono di ${g} fischia fortissimo e tutti si tappano le orecchie.`,
+  (g) => `${g} rovescia il bicchiere d'acqua sui pantaloni e cerca di asciugarsi senza farsi vedere.`,
+  (g, h) => `${h} sbaglia il nome di ${g} e lo chiama con il nome di un altro ospite.`,
+  (g) => `Una luce dello studio si spegne proprio sopra ${g}, che resta mezzo al buio.`,
+  (g) => `${g} starnutisce fortissimo nel mezzo di una frase.`,
+  () => 'Un tecnico attraversa lo studio carponi davanti alle telecamere, sperando di non essere visto.',
+  (g) => `${g} si accorge in diretta di avere un'etichetta del prezzo ancora attaccata alla giacca.`,
+];
+const TS_PENALTIES = { canta: 'cantare una strofa inventata lì per lì', sincero: 'dire una cosa sincera su ogni altro ospite', imita: 'imitare il conduttore per qualche secondo', silenzio: 'restare in silenzio per due turni' };
+function tsComedyEvent(txt, label) { const s = TS.s; if (!s || s.ended || !txt) return; s.event = { text: txt, t: s.lines.length }; s.lines.push({ sys: true, text: `${label || '😂'} ${txt}`, seg: s.seg }); s.dir.push({ t: s.lines.length, text: `${label || '😂'} ${txt}` }); s.applause = Math.max(0, Math.min(100, s.applause + 4)); if (TS.three) TS.three.murmur(null, '😂', 'crowd'); tsSave(); tsRenderAll(); }
+/** A random studio gag; forced from the director panel, or rarely by itself after a line. */
+function tsGag(force) { const s = TS.s; if (!s || s.ended) return; s.gags = s.gags || 0; if (!force && (s.gags >= TS_GAG_MAX || Math.random() >= TS_GAG_CHANCE)) return;
+  const g = s.guests.filter((x) => !x.left); if (!g.length) return; s.gags++; const f = TS_GAGS[Math.floor(Math.random() * TS_GAGS.length)]; tsComedyEvent(f(g[Math.floor(Math.random() * g.length)].name, s.host.name)); }
+function tsPackage(to, what) { if (!what) return; tsComedyEvent(`La regia fa portare in studio un pacco per ${to || 'tutti'}: dentro c'è ${what}. Va aperto in diretta.`, '📦'); }
+function tsPenalty(to, kind) { const p = tsGet(to); if (!p) return; const w = TS_PENALTIES[kind] || kind; p.whisper = `la regia ti ha dato una penitenza in diretta: devi ${w}. Fallo nella tua prossima battuta, a modo tuo.`; tsComedyEvent(`Penitenza della regia per ${p.name}: deve ${w}.`, '🎭'); }
+function tsReward(to, star) { const s = TS.s; const p = tsGet(to); if (!s || !p) return; s.approval[p.name] = Math.max(-100, Math.min(100, (s.approval[p.name] || 0) + (star ? 15 : -15)));
+  tsComedyEvent(star ? `La regia premia ${p.name} con una stella: il pubblico applaude.` : `La regia manda un limone a ${p.name}: il pubblico fischia.`, star ? '⭐' : '🍋'); }
+function tsComedyWire() {
+  const box = $('tsComedy'); if (!box || box._wired) return; box._wired = true;
+  box.addEventListener('click', (e) => { const t = e.target; const to = $('tsCoTo') && $('tsCoTo').value;
+    if (t.id === 'tsGagGo') tsGag(true); else if (t.id === 'tsPkGo') { tsPackage(to, $('tsPkText').value.trim()); $('tsPkText').value = ''; } else if (t.id === 'tsPenGo') tsPenalty(to, $('tsPenKind').value); else if (t.dataset.rw) tsReward(to, t.dataset.rw === 'star'); });
+}
+function tsComedyFill() { const s = TS.s; const el = $('tsCoTo'); if (!s || !el) return; const v = el.value; el.innerHTML = s.guests.filter((x) => !x.left).map((x) => `<option>${esc(x.name)}</option>`).join(''); if (v) el.value = v; }

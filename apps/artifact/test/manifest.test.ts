@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -17,6 +17,35 @@ function readManifest(): Map<string, string> {
     }),
   );
 }
+
+/** The sources the 6 December reference added to the live folder (FR-080, Amendment 3). */
+const ADDED_SOURCES = [
+  'backup.js',
+  'showui.js',
+  'replayui.js',
+  'comedyui.js',
+  'mind.js',
+  'nature.js',
+  'combat.js',
+  'society.js',
+  'polis.js',
+  'show.js',
+  'replay.js',
+  'arrivals.js',
+  'tools.js',
+  'comedy.js',
+];
+
+/** The files of the reference's live folder that are never vendored: images, the owner's diary and the source archive. */
+const NEVER_VENDORED = [
+  'balls.png',
+  'hut.png',
+  'menu.png',
+  'show1.png',
+  'show2.png',
+  'diario-esperimento-isola.md',
+  'live_src.tgz',
+];
 
 /** The SHA-256 of every vendored file, keyed by its path relative to the legacy folder. */
 function hashVendoredFiles(): Map<string, string> {
@@ -46,5 +75,15 @@ describe('legacy manifest (FR-080)', () => {
       ...[...actual.keys()].filter((path) => !expected.has(path)).map((path) => `extra: ${path}`),
     ].sort();
     expect(problems).toEqual([]);
+  });
+
+  it('holds the 14 sources added by the 6 December reference', () => {
+    const missing = ADDED_SOURCES.filter((name) => !existsSync(join(LEGACY, 'island', 'live', name)));
+    expect(missing).toEqual([]);
+  });
+
+  it('holds no image, diary or source archive of the reference', () => {
+    const present = NEVER_VENDORED.filter((name) => existsSync(join(LEGACY, 'island', 'live', name)));
+    expect(present).toEqual([]);
   });
 });
