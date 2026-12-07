@@ -3,7 +3,7 @@ import { LLM_CALL_KINDS } from '../../src/llm/kinds';
 
 /**
  * The closed list of FR-011 and research.md R-23, copied from
- * `contracts/core-ports.d.ts:10-28`: the strings are persisted data (call
+ * `contracts/core-ports.d.ts:10-30`: the strings are persisted data (call
  * statistics in saved games and archives), so a rename is a migration.
  */
 // jscpd:ignore-start taste-exempt: the test keeps its own copy of the list on purpose, so renaming a kind in src alone fails it

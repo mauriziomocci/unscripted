@@ -11,8 +11,6 @@ interface LiteralSite {
   readonly line: number;
   readonly kind: string;
   readonly tier: 'main' | 'light';
-  /** True when the call names the `'mind'` tier, the only island tier `askOnce` sends to the main model (`engine.js:18`). */
-  readonly mind: boolean;
 }
 
 /** Reads one vendored source of the live folder; the scan sees exactly what the build embeds. */
@@ -31,24 +29,38 @@ function lineOf(source: string, index: number): number {
   return source.slice(0, index).split('\n').length;
 }
 
+/** The island files: their `ask` has no default tier and `askOnce` sends every tier but `'mind'` to the light model (`engine.js:18`). */
+const ISLAND_FILES: ReadonlySet<string> = new Set([
+  'engine.js',
+  'env.js',
+  'features.js',
+  'fun.js',
+  'comedy.js',
+  'show.js',
+]);
+
 /**
- * Every `ask('<kind>'` call with a literal kind. The tier is the first
- * `'main'` or `'light'` argument that closes a call after the site and
- * before the next one (a call with no tier is a main call, as in the legacy).
+ * The effective tier of a call, read from the text between its site and the
+ * next one. Island files: `'mind'` is main, anything else light. Venture and
+ * novel (`llm.js:39`, `tier = 'main'`): `'light'` closing the call is light,
+ * a call with no tier is main.
  */
+function tierOf(file: string, call: string): 'main' | 'light' {
+  if (ISLAND_FILES.has(file)) return call.includes("'mind'") ? 'main' : 'light';
+  return /'light'\s*\)/.test(call) ? 'light' : 'main';
+}
+
+/** Every `ask('<kind>'` call with a literal kind, with its effective tier. */
 function literalSites(file: string): LiteralSite[] {
   const source = readSource(file);
   const found = [...source.matchAll(/(?<![\w$])ask\('([^']+)'/g)];
   return found.map((match, i) => {
     const end = found[i + 1]?.index ?? source.length;
-    const call = source.slice(match.index, end);
-    const tier = /'(main|light)'\s*\)/.exec(call)?.[1];
     return {
       file,
       line: lineOf(source, match.index),
       kind: match[1] ?? '',
-      tier: tier === 'light' ? 'light' : 'main',
-      mind: call.includes("'mind'"),
+      tier: tierOf(file, source.slice(match.index, end)),
     };
   });
 }
@@ -133,11 +145,11 @@ function tsAskCallIds(file: string): string[] {
   return tsAskCalls(file).map((line) => `${file}:${String(line)}`);
 }
 
-/** The literal sites that sit where NEW_ISLAND_SITES says, with the kind they ask and whether they use the `'mind'` tier. */
+/** The literal sites that sit where NEW_ISLAND_SITES says, with the kind they ask and their effective tier. */
 function newIslandSitesFound(literal: readonly LiteralSite[]) {
   const isNew = (site: LiteralSite): boolean =>
     NEW_ISLAND_SITES.some((n) => n.file === site.file && n.line === site.line);
-  return literal.filter(isNew).map(({ file, line, kind, mind }) => ({ file, line, kind, mind }));
+  return literal.filter(isNew).map(({ file, line, kind, tier }) => ({ file, line, kind, tier }));
 }
 
 /** One entry per kind of the talk table, so the kind check names the site. */
@@ -167,7 +179,7 @@ describe('legacy call sites against LLM_CALL_KINDS (FR-011)', () => {
 
   it('keeps the six new island kinds at their sites, all on the light model', () => {
     expect(newIslandSitesFound(literal)).toEqual(
-      NEW_ISLAND_SITES.map((n) => ({ ...n, mind: false })),
+      NEW_ISLAND_SITES.map((n) => ({ ...n, tier: 'light' })),
     );
   });
 

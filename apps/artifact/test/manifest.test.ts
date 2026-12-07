@@ -36,7 +36,7 @@ const ADDED_SOURCES = [
   'comedy.js',
 ];
 
-/** The files of the reference's live folder that are never vendored: images, the owner's diary and the source archive. */
+/** What FR-080 never vendors: images, the owner's diary, the source archive, the built pages, the reference's own quality test, its tools and its readme. */
 const NEVER_VENDORED = [
   'balls.png',
   'hut.png',
@@ -45,6 +45,11 @@ const NEVER_VENDORED = [
   'show2.png',
   'diario-esperimento-isola.md',
   'live_src.tgz',
+  'live.html',
+  'live_pub.html',
+  'LEGGIMI.md',
+  'tools',
+  'tests/quality.test.js',
 ];
 
 /** The SHA-256 of every vendored file, keyed by its path relative to the legacy folder. */
@@ -84,7 +89,7 @@ describe('legacy manifest (FR-080)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('holds no image, diary or source archive of the reference', () => {
+  it('holds none of the files FR-080 leaves out of the vendored set', () => {
     const present = NEVER_VENDORED.filter((name) =>
       existsSync(join(LEGACY, 'island', 'live', name)),
     );
