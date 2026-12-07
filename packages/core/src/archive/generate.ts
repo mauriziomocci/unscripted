@@ -35,9 +35,10 @@ const TONE_WORDS = {
 const NO_CREW = 'nessuno';
 const NO_ROLE = 'senza ruolo';
 
-/** The role as the prompt names it: the lower-case label of a known role, the raw text untouched otherwise (`archfuturo.js:71`). */
+/** The role as the prompt names it: the lower-case label of a known role, the raw text untouched otherwise (`archfuturo.js:71`). Only own keys count: `constructor` is free text, not a table entry. */
 function roleName(role: string): string {
-  return ROLE_PROMPT_NAMES[role]?.toLowerCase() ?? role;
+  const label = Object.hasOwn(ROLE_PROMPT_NAMES, role) ? ROLE_PROMPT_NAMES[role] : undefined;
+  return label?.toLowerCase() ?? role;
 }
 
 /** Future characters still alive, as «Name (role)» (`archfuturo.js:71`). */

@@ -52,6 +52,15 @@ describe('buildGeneratorPrompt (archfuturo.js:70-108)', () => {
     );
   });
 
+  it.each(['constructor', '__proto__', 'toString'])(
+    'uses %s as a raw role, not as a property of the role table',
+    (role) => {
+      expect(lineOf(buildGeneratorPrompt({ ...OPTIONS, role }, []), 'RUOLO: ')).toBe(
+        `RUOLO: ${role}`,
+      );
+    },
+  );
+
   it('leaves the style to the model when none is given, and uses it otherwise', () => {
     expect(lineOf(buildGeneratorPrompt(OPTIONS, []), 'STILE: ')).toBe(
       'STILE: scegli tu un tipo di ufficiale diverso da quelli già presenti',
