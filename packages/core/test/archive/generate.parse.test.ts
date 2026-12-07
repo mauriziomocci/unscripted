@@ -100,7 +100,7 @@ const rateLimited = () => new LlmError('rate_limited', 'too many calls');
 
 function deps(): { deps: GeneratorDeps; waits: number[] } {
   const { scheduler, waits } = instantScheduler();
-  return { deps: { clock: CLOCK, newId: () => 'unused', scheduler }, waits };
+  return { deps: { clock: CLOCK, scheduler }, waits };
 }
 
 describe('generateCharacter (archfuturo.js:109-116, 144-149)', () => {

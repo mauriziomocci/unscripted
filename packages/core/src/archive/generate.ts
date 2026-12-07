@@ -123,8 +123,8 @@ export function parseGeneratedCharacter(
   };
 }
 
-/** What a generation needs beyond the archive's own deps: a timer for the pauses between retries. */
-export interface GeneratorDeps extends ArchiveDeps {
+/** What a generation needs: the clock that stamps the preview and a timer for the pauses between retries. It saves nothing, so it needs no id source. */
+export interface GeneratorDeps extends Pick<ArchiveDeps, 'clock'> {
   readonly scheduler: Scheduler;
 }
 
