@@ -133,6 +133,13 @@ function tsAskCallIds(file: string): string[] {
   return tsAskCalls(file).map((line) => `${file}:${String(line)}`);
 }
 
+/** The literal sites that sit where NEW_ISLAND_SITES says, with the kind they ask and whether they use the `'mind'` tier. */
+function newIslandSitesFound(literal: readonly LiteralSite[]) {
+  const isNew = (site: LiteralSite): boolean =>
+    NEW_ISLAND_SITES.some((n) => n.file === site.file && n.line === site.line);
+  return literal.filter(isNew).map(({ file, line, kind, mind }) => ({ file, line, kind, mind }));
+}
+
 /** One entry per kind of the talk table, so the kind check names the site. */
 function talkKindSites(): { file: string; line: number; kind: string }[] {
   return TALK_SITES.flatMap(({ file, line, kinds }) => kinds.map((kind) => ({ file, line, kind })));
@@ -159,10 +166,9 @@ describe('legacy call sites against LLM_CALL_KINDS (FR-011)', () => {
   });
 
   it('keeps the six new island kinds at their sites, all on the light model', () => {
-    const found = literal
-      .filter((s) => NEW_ISLAND_SITES.some((n) => n.file === s.file && n.line === s.line))
-      .map((s) => ({ file: s.file, line: s.line, kind: s.kind, mind: s.mind }));
-    expect(found).toEqual(NEW_ISLAND_SITES.map((n) => ({ ...n, mind: false })));
+    expect(newIslandSitesFound(literal)).toEqual(
+      NEW_ISLAND_SITES.map((n) => ({ ...n, mind: false })),
+    );
   });
 
   it('keeps `god mode` with its space, as the legacy writes it', () => {
