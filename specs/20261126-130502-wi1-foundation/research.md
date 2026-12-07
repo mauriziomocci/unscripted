@@ -2,7 +2,7 @@ STATUS: DONE (approved provisionally, D-26-5)
 
 # Research: WI-1 Foundation (Phase 0)
 
-**Spec**: `specs/20261113-111328-v1-port/spec.md` (umbrella, sections 2 and 4, with Amendments 1 and 2 applied; Amendment 2 prevails, then Amendment 1, then the spec text). **Reference**: the state pinned by `specs/20261113-111328-v1-port/reference-2026-11-23.md5`, in `../unscripted-reference/2026-11-17/`. Every `file:line` below refers to that state.
+**Spec**: `specs/20261113-111328-v1-port/spec.md` (umbrella, sections 2 and 4, with Amendments 1, 2 and 3 applied; Amendment 3 prevails, then Amendment 2, then Amendment 1, then the spec text). **Reference**: the state pinned by `specs/20261113-111328-v1-port/reference-2026-12-06.md5` (Amendment 3, AM3-01; earlier `reference-2026-11-23.md5`), in `../unscripted-reference/2026-11-17/`. Every `file:line` below into a file of the 14 that Amendment 3 changed refers to that state (re-based, AM3-04); a citation into a file that did not change, or into the 14 November snapshot where the text says so, is unchanged.
 
 **Method.** Versions come from the registry read of 2026-11-26 (npm registry JSON, Docker registry manifest HEAD, nodejs.org index; aged cutoff: published on or before 2026-11-12), kept in the coordinator's scratch note `wi1-versions.md`. APIs were checked with the context7 documentation index on 2026-11-26 for: the Fastify TypeBox provider, Vite 8.3.5 server options, Drizzle 0.45.4 migrations, zod 4.6.7 JSON Schema, eslint-plugin-boundaries 7.4.4, eslint-plugin-import-x `no-cycle`, and the LM Studio REST API. Peer dependencies of `eslint-plugin-import-x`, `eslint-import-resolver-typescript`, `eslint-plugin-boundaries` and `uuid` were read from the registry the same day. Anything not checked one of these ways is marked **UNVERIFIED** and is collected in the last section, each item with the task step that must verify it.
 
@@ -162,9 +162,9 @@ Rejected on the burden of proof (no requirement needs them): `@fastify/rate-limi
 - **Determinism risk.** SC-004 requires arm64 goldens to pass on x64. `Math.sin`, `Math.exp` and friends are not guaranteed bit-identical across V8 builds; this is exactly what SC-004 measures, and it runs in CI (R-21).
 - **Round 2 (reviews M2, M3).** Three determinism inputs that FR-095 states and R-13 left out: the process runs with `TZ=UTC` (`archSyncGame` formats with `toLocaleDateString('it-IT')`, `archui.js:143`); the first `archSyncGame` fires 3 s of fake time after `newGame`; the DOM-free archive functions of `archui.js:142-159, 183-187` are extracted by `acorn` from the vendored file and pinned by the hash of their source slices, like the terrain. The fake clock also replaces the argument-less `Date` constructor in the context (a subclass whose zero-argument form reads the fake `now`), and a test asserts that the digested state holds no string produced by the real clock. On A-02: `tools/golden` imports only `core`; it reads `apps/artifact/dist/index.html` from disk, the `golden:*` scripts run the artifact build first, and the header records that file's md5. It never imports the builder.
 
-### R-14 Legacy builder (FR-081, FR-082, FR-084)
+### R-14 Legacy builder (FR-081, FR-082; FR-084 removed by Amendment 3, AM3-02)
 
-- **Decision.** `apps/artifact/src/build/buildLegacy.ts` reproduces `build.py:1-12` step by step: read `shell.html`; replace `/*__SIM__*/`, `/*__SCENE__*/`, `/*__ENGINE__*/`, `/*__UI__*/` in that order, the UI value being `ui.js` cut at the last `})();` of its right-trimmed text followed by the 15 files of `build.py:4` joined by `\n` and the closing `\n})();\n`; then `/*__STYLE__*/` with `style.js + '\n' + qualita.js` (`build.py:5`); then `/*__ENV__*/` with `env.js`, `features.js`, `fun.js` (`build.py:6`); write `index.html` (the legacy `live.html`); then the three URL rewrites and the mock injection of `build.py:9-11` for `test.html`. Every replacement is `split(token).join(value)` (FR-081), never `String.prototype.replace`. Files are read and written as UTF-8.
+- **Decision.** `apps/artifact/src/build/buildLegacy.ts` reproduces `build.py:1-12` step by step: read `shell.html`; replace `/*__SIM__*/`, `/*__SCENE__*/`, `/*__ENGINE__*/`, `/*__UI__*/` in that order, the UI value being `ui.js` cut at the last `})();` of its right-trimmed text followed by the 19 files of `build.py:4` (Amendment 3) joined by `\n` and the closing `\n})();\n`; then `/*__STYLE__*/` with `style.js + '\n' + qualita.js` (`build.py:5`); then `/*__ENV__*/` with the 13 files of `build.py:6` (`env.js`, `features.js`, `mind.js`, `nature.js`, `combat.js`, `society.js`, `polis.js`, `show.js`, `fun.js`, `replay.js`, `arrivals.js`, `tools.js`, `comedy.js`); write `index.html` (the legacy `live.html`); then the three URL rewrites and the mock injection of `build.py:9-11` for `test.html`. Every replacement is `split(token).join(value)` (FR-081), never `String.prototype.replace`. Files are read and written as UTF-8.
 - **Two traps found.**
   1. Python 3 reads text files with the locale's encoding; 25 of the vendored sources contain non-ASCII bytes (measured with `grep` on the pinned folder). On a runner whose locale is not UTF-8, `build.py` would fail or write different bytes. The FR-082 test runs `python3` with `PYTHONUTF8=1`.
   2. Python's text mode turns `\r\n` into `\n` on read. None of the pinned files contains `\r` (measured), so the builder does not normalise line ends; the manifest (FR-080) guarantees no CR can arrive later unnoticed.
@@ -226,7 +226,7 @@ Rejected on the burden of proof (no requirement needs them): `@fastify/rate-limi
   - server integration tests on a `postgres:17-alpine` service pinned by digest;
   - the `apps/web` integration tests over HTTP;
   - artifact build, with the `build.py` comparison (`actions/setup-python` Python 3.12, `PYTHONUTF8=1`);
-  - the manifest test and the size check;
+  - the manifest test;
   - `golden:check`;
   - the artifact smoke (Playwright Chromium).
 
@@ -234,7 +234,7 @@ Rejected on the burden of proof (no requirement needs them): `@fastify/rate-limi
 - **No holds (resolved by D-26-8 (provisional, Trinity, by the owner's delegation D-26-7)).** Q-26-1: `qualita.js` is vendored with the names in the comment at line 26 replaced by invented ones; Q-17-2: the 45 sheets are published as they are. Vendoring is therefore one step on the pushable branch, with the V1 and V2 split kept only as an ordering of the work:
   - V1: every FR-080 file but `qualita.js` and `archpack-futuro.js`.
   - B8b: the builder, the golden harness modules and the smoke spec, with synthetic tests and the real V1 files where V1 suffices; `scene.js` and `archui.js` are in V1, so the hash-pinned terrain and archive-slice extractions run on the real files in CI.
-  - V2: `qualita.js` (redacted; a test over a deny-list of hashes in a fixture proves no colleague first name remains), `archpack-futuro.js`, then byte identity of the build of the vendored sources, the `build.py` comparison, the size check on the real page, the recorded goldens, the smoke run and the future content. A one-time local diff check on the Mac against page `299a` proves the only difference is that comment line; it is recorded in the WI-1 notes.
+  - V2: `qualita.js` (redacted; a test over a deny-list of hashes in a fixture proves no colleague first name remains), `archpack-futuro.js`, then byte identity of the build of the vendored sources, the `build.py` comparison, the recorded goldens, the smoke run and the future content. A one-time local diff check on the Mac against the oracle page `live_pub.html` (Amendment 3, AM3-01) proves the only difference is that comment line; it is recorded in the WI-1 notes.
   CI runs on all of this. No local branch exists.
 
 ### R-22 Prices and configuration (FR-030, FR-032)
@@ -244,7 +244,7 @@ Rejected on the burden of proof (no requirement needs them): `@fastify/rate-limi
 
 ### R-23 Shared backoff, call kinds, budget governor in core (S-08, S-09, FR-010, FR-011)
 
-- **Decision.** `BackoffPolicy` is data plus one pure function: four named schedules (`island`, `talkshow`, `venture`, `archiveGenerate`) with base, factor, retry cap, step cap, scope (`perGame` or `perCall`), each constant cited (`engine.js:13-37`, `talk.js:78-87`, `llm.js:39-55`, `archfuturo.js:109-116`). The server imports it (A-02 allows server -> core). `LLM_CALL_KINDS` is one `as const` array of the 59 distinct strings of FR-011 (17 island, 9 talk show, `probe`, 12 Venture strings not shared with the island, `archive-generate`, 19 novel); `LlmCallKind` is derived from it. `BudgetGovernor` defaults to pass-through (S-09).
+- **Decision.** `BackoffPolicy` is data plus one pure function: four named schedules (`island`, `talkshow`, `venture`, `archiveGenerate`) with base, factor, retry cap, step cap, scope (`perGame` or `perCall`), each constant cited (`engine.js:13-37`, `talk.js:82-91`, `llm.js:39-55`, `archfuturo.js:109-116`). The server imports it (A-02 allows server -> core). `LLM_CALL_KINDS` is one `as const` array of the 65 distinct strings of FR-011 (23 island (six of them from Amendment 3, after `god mode`), 9 talk show, `probe`, 12 Venture strings not shared with the island, `archive-generate`, 19 novel); `LlmCallKind` is derived from it. `BudgetGovernor` defaults to pass-through (S-09).
 - **Rationale.** One rule, one module, run where D5 puts it (S-08).
 
 ### R-24 Where each adapter lives (A-04, FR-070, P-03b, FR-053)

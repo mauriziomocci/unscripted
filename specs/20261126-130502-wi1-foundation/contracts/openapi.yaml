@@ -64,9 +64,10 @@ components:
       type: string
       description: >
         Names the call site for the consumption counters and the llm_calls record; it never
-        changes the model. Generated from core LLM_CALL_KINDS (FR-011); 59 distinct values.
+        changes the model. Generated from core LLM_CALL_KINDS (FR-011); 65 distinct values.
       enum: [mente, regista, animali, mare, biografia, intervista, analisi, racconto, episodio, previsione,
              mistero, oggetto, schizzo, cerchio, gruppo, romanzo, 'god mode',
+             'oggetti da disegnare', animale, aspetto, confessionale, talento, giudice,
              talk-host, talk-guest, talk-listen, talk-voice, talk-twist, talk-offair, talk-review, talk-story, talk-recap,
              probe,
              bibbia, agende, mondo, ascolto, battuta, ordine, comando, esecuzione, esterni, diario, sbarco, report,

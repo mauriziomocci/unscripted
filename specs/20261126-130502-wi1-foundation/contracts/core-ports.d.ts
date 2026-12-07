@@ -5,13 +5,15 @@
 // the real declarations live in packages/core/src and carry TSDoc there.
 // Pure core (A-03): no DOM, no Node types; time, randomness and fresh ids are injected.
 
-// ---------- Call kinds (FR-011): 59 distinct strings, data persisted by both forms ----------
+// ---------- Call kinds (FR-011): 65 distinct strings, data persisted by both forms ----------
 
 export declare const LLM_CALL_KINDS: readonly [
-  // island ENGINE kinds, verbatim (engine.js:26, engine.js:1492 for 'god mode')
+  // island ENGINE kinds, verbatim (engine.js:26, engine.js:1840 for 'god mode')
   'mente', 'regista', 'animali', 'mare', 'biografia', 'intervista', 'analisi', 'racconto', 'episodio',
   'previsione', 'mistero', 'oggetto', 'schizzo', 'cerchio', 'gruppo', 'romanzo', 'god mode',
-  // talk show (talk.js:162, 209, 393, 679, 692, 710; talkfun.js:83, 129)
+  // Amendment 3 (AM3-03), light tier: features.js:321, 361, 377; show.js:106, 151; comedy.js:137, 186, 216
+  'oggetti da disegnare', 'animale', 'aspetto', 'confessionale', 'talento', 'giudice',
+  // talk show (talk.js:166, 213, 402, 690, 703, 721; talkfun.js:83, 129)
   'talk-host', 'talk-guest', 'talk-listen', 'talk-voice', 'talk-twist', 'talk-offair',
   'talk-review', 'talk-story', 'talk-recap',
   // settings test

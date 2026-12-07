@@ -101,7 +101,7 @@ Only the columns section 2.5, P-04 and FR-012 name. The game routes are a planne
 | `game_snapshots` | `game_id uuid`, `seq integer`, `schema_version integer`, `state jsonb`, `created_at` | PK `(game_id, seq)`, FK cascade |
 | `events` | `id bigint identity`, `game_id uuid`, `seq integer`, `schema_version integer`, `kind text`, `game_time double precision`, `actor text`, `payload jsonb`, `created_at` | PK `id`; `UNIQUE (game_id, seq)` (2.5), which also serves paging; FK cascade; `actor` null allowed (FR-012 base schema) |
 | `reports` | `id uuid`, `game_id uuid`, `kind text`, `data jsonb`, `created_at` | PK `id`, FK cascade |
-| `records` | `id uuid`, `environment text`, `game_id uuid`, `seed bigint`, `score double precision`, `data jsonb`, `created_at` | `CHECK (environment IN ('island','venture'))`; FK `game_id -> games ON DELETE SET NULL`, null allowed; partial unique index `ON records (environment, seed) WHERE environment = 'island' AND seed IS NOT NULL` (2.5, `funui.js:236`). Retention (island top 30, Venture last 100, `ventureui.js:555`) belongs to the WI-3 and WI-7 services |
+| `records` | `id uuid`, `environment text`, `game_id uuid`, `seed bigint`, `score double precision`, `data jsonb`, `created_at` | `CHECK (environment IN ('island','venture'))`; FK `game_id -> games ON DELETE SET NULL`, null allowed; partial unique index `ON records (environment, seed) WHERE environment = 'island' AND seed IS NOT NULL` (2.5, `funui.js:236`). Retention (island top 30, Venture last 100, `ventureui.js:561`) belongs to the WI-3 and WI-7 services |
 | `missions` | `id uuid`, `title text`, `source text`, `created_at`, `archived_at timestamptz` | `title`, `source NOT NULL` (`missione/1` text, 2.5) |
 
 Deferred on purpose to WI-2 (no consumer in WI-1, so no column now): game status, seed and settings of a game, the lease protocol's semantics, event indexes beyond `(game_id, seq)`. `relations` is not a table (S-03, D4).
@@ -120,7 +120,7 @@ Deferred on purpose to WI-2 (no consumer in WI-1, so no column now): game status
 | `updated` | `string` | ISO string as written by the legacy; compared as a string (`archui.js:249`) |
 | `name` | `string` | empty allowed in the record; the edit planner refuses an empty name (FR-016) |
 | `sex` | `'m' \| 'f'` | |
-| `age` | `int` | any integer in the record (edge case, `engine.js:1347`); clamps belong to the parser (3-95, `archui.js:70`) and the editor save (3-999 for `era: 'romanzo'`, else 3-95; 35 when empty, `archui.js:297`) |
+| `age` | `int` | any integer in the record (edge case, `engine.js:1656`); clamps belong to the parser (3-95, `archui.js:70`) and the editor save (3-999 for `era: 'romanzo'`, else 3-95; 35 when empty, `archui.js:297`) |
 | `temper`, `short` | `string` optional | |
 | `tags` | `string[]` optional | |
 | `sections` | optional record of `identita`, `storia`, `carattere`, `valori`, `paure`, `parlata`, `relazioni_stile`, `altro` to `string`, all optional | no length cap in the record (FR-013) |
@@ -134,7 +134,7 @@ Deferred on purpose to WI-2 (no consumer in WI-1, so no column now): game status
 | `sessions` | array, optional; `summary`: string optional | |
 | `era` | `string` optional | `'futuro'`, `'romanzo'`, any other value reads as present (`archfuturo.js:29`); no enum (AM-07) |
 | `role`, `style` | `string` optional | no cap or enum in the record (AM-07) |
-| `venture` | `{ missions, log, medals }` optional | legacy shape (`ventureui.js:564-569`) |
+| `venture` | `{ missions, log, medals }` optional | legacy shape (`ventureui.js:570-575`) |
 | `novels` | array of `{ title, series, volume, fate, date }`, optional | at most 20 memos as the legacy writes them (`romanzoui.js:235-247`); the cap is the writer's (WI-8), the record accepts what it reads |
 
 **Required keys.** Only the nine keys of the contract sketch are required: `schema`, `id`, `version`, `revision`, `updated`, `name`, `sex`, `age`, `status`. Every other key is optional and typed when present; the record never invents a missing key, so it round-trips exactly as stored. `CharacterInput` leaves out `id`, `legacyId`, `version`, `revision` and makes `updated` optional; `CharacterSnapshot` leaves out `revision`. Derive JSON Schema for routes and documents from the constants core exports (`CHARACTER_JSON_SCHEMA`, `CHARACTER_INPUT_JSON_SCHEMA`, `CHARACTER_SNAPSHOT_JSON_SCHEMA`: request side, `io: 'input'`, draft-07), computed once from shapes that stay private to `character.ts`; never convert the guarded schemas, whose prototype-key pipe has no JSON Schema form.

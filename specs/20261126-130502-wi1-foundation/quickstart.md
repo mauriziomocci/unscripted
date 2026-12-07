@@ -45,15 +45,15 @@ Parallel sessions do not share a database: set `DATABASE_URL_TEST` to a database
 
 ```bash
 dc run --rm server pnpm --filter @unscripted/artifact build   # writes apps/artifact/dist/index.html and dist/test.html
-dc run --rm server pnpm --filter @unscripted/artifact test    # manifest, byte identity, build.py comparison, size check
+dc run --rm server pnpm --filter @unscripted/artifact test    # manifest, byte identity, build.py comparison
 ```
 
-The byte test compares with SC-003: `dist/index.html` md5 `2374c745827c2b2e57fd6dd493d32e03`, `dist/test.html` md5 `90f56d4a5c50ac646fba52cb2748157e`. The `build.py` comparison runs `python3 build.py x` in a temporary copy, inside the server's dev image, with `PYTHONUTF8=1` added to the inherited environment (FR-082, research R-01, R-14). The smoke test plays a short island game, talk show, Venture mission and novel on `test.html` with the mock and fails on any console error (FR-083).
+The byte test compares with SC-003: the md5 of `dist/index.html` and `dist/test.html` recorded at vendoring (task T270b; they differ from the oracle page `live_pub.html`, md5 `cb9adc5b6fda57cd38bec1123dfc733d`, 1,878,059 bytes, only by the redacted comment of `qualita.js`). The `build.py` comparison runs `python3 build.py x` in a temporary copy, inside the server's dev image, with `PYTHONUTF8=1` added to the inherited environment (FR-082, research R-01, R-14). The smoke test plays a short island game, talk show, Venture mission and novel on `test.html` with the mock and fails on any console error (FR-083).
 
 **Before every work item and before every vendoring** (section 1, AM2-01), check the external reference against the committed md5 manifest, on the Mac:
 
 ```bash
-M=../../unscripted/specs/20261113-111328-v1-port/reference-2026-11-23.md5
+M=../../unscripted/specs/20261113-111328-v1-port/reference-2026-12-06.md5
 cd ../unscripted-reference/2026-11-17
 grep -v '^#' "$M" | awk '{print $2}' | xargs md5 -r | awk '{print $1"  "$2}' | diff - <(grep -v '^#' "$M")
 ```
