@@ -1,7 +1,7 @@
 import { abortedWhileWaiting } from './pause';
 import type { LlmAbortSignal } from './request';
 
-/** Frees the slot it was handed; calling it twice frees nothing more. */
+/** Frees the slot it was handed; call it once. */
 export type ReleaseSlot = () => void;
 
 /** A fixed number of places for calls in flight, handed to waiters in the order they asked. */
@@ -26,20 +26,12 @@ export function createSlots(limit: number): Slots {
     if (next === undefined) inFlight -= 1;
     else next();
   };
-  const releaseOnce = (): ReleaseSlot => {
-    let released = false;
-    return () => {
-      if (!released) release();
-      released = true;
-    };
-  };
-
   return {
     acquire(signal) {
       if (signal?.aborted === true) return Promise.reject(abortedWhileWaiting());
       if (inFlight < limit) {
         inFlight += 1;
-        return Promise.resolve(releaseOnce());
+        return Promise.resolve(release);
       }
       return new Promise((resolve, reject) => {
         const onAbort = (): void => {
@@ -48,7 +40,7 @@ export function createSlots(limit: number): Slots {
         };
         const handOver = (): void => {
           signal?.removeEventListener('abort', onAbort);
-          resolve(releaseOnce());
+          resolve(release);
         };
         line.push(handOver);
         signal?.addEventListener('abort', onAbort, { once: true });

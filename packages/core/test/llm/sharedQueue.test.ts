@@ -246,6 +246,19 @@ describe('withSharedQueue, a call that starts in the cooldown (llm.js:22-23)', (
   });
 });
 
+describe('withSharedQueue, a call aborted before it starts', () => {
+  it('never reaches the client', async () => {
+    const { client, requests } = pendingClient();
+    const { queue } = manualQueue(client);
+    const abort = new AbortController();
+    abort.abort();
+    await expect(queue.complete({ ...MAIN, signal: abort.signal })).rejects.toMatchObject({
+      code: 'timeout',
+    });
+    expect(requests).toEqual([]);
+  });
+});
+
 describe('withSharedQueue, a call aborted in the cooldown', () => {
   it('ends a call that is aborted while it waits for the cooldown', async () => {
     const { client, settle } = pendingClient();
