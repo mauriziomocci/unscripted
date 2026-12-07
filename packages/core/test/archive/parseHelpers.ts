@@ -1,3 +1,4 @@
+import type { Character, CharacterInput } from '../../src/archive/character';
 import { parseCharacterFile, type ParsedCharacterFile } from '../../src/archive/parse';
 import { NOW_MS } from './planners/fixtures';
 
@@ -18,3 +19,19 @@ export function parseSheet(
   if (parsed.kind !== 'character') throw new Error(`expected a sheet, got ${parsed.kind}`);
   return parsed;
 }
+
+/** The keys the Markdown sheet can carry: what a serialize-and-parse round trip must keep. */
+export const REPRESENTED = [
+  'name',
+  'age',
+  'sex',
+  'temper',
+  'short',
+  'sections',
+  'secrets',
+  'goals',
+];
+
+/** The listed keys of a character, to compare only what the sheet represents. */
+export const pick = (c: Partial<CharacterInput> | Character, keys: readonly string[]) =>
+  Object.fromEntries(keys.map((key) => [key, c[key]]));

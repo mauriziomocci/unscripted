@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { CharacterInput } from '../../src/archive/character';
 import { characterToMarkdown } from '../../src/archive/markdown';
-import { parseSheet } from './parseHelpers';
+import { parseSheet, pick, REPRESENTED } from './parseHelpers';
 
 const FIXTURES = new URL('../fixtures/characters/presente/', import.meta.url);
 
@@ -94,10 +94,6 @@ describe('characterToMarkdown (archui.js:127-136)', () => {
     expect(present).not.toContain('Stile');
   });
 });
-
-const REPRESENTED = ['name', 'age', 'sex', 'temper', 'short', 'sections', 'secrets', 'goals'];
-const pick = (c: CharacterInput, keys: readonly string[]) =>
-  Object.fromEntries(keys.map((key) => [key, c[key]]));
 
 describe('the markdown round trip of the fixtures', () => {
   it.each(readdirSync(FIXTURES).filter((name) => name.endsWith('.md')))(

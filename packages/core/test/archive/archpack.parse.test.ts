@@ -1,16 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { Character, CharacterInput } from '../../src/archive/character';
 import { characterToMarkdown } from '../../src/archive/markdown';
 import { PRESENT_PACK } from '../../src/index';
-import { parseSheet } from './parseHelpers';
+import { parseSheet, pick, REPRESENTED } from './parseHelpers';
 
 const FIXTURES = new URL('../fixtures/characters/presente/', import.meta.url);
-
-/** The keys the Markdown sheet can carry (the same list as the fixtures' round trip). */
-const REPRESENTED = ['name', 'age', 'sex', 'temper', 'short', 'sections', 'secrets', 'goals'];
-const pick = (c: Partial<CharacterInput> | Character, keys: readonly string[]) =>
-  Object.fromEntries(keys.map((key) => [key, c[key]]));
 
 /** Every present-time fixture sheet parsed, keyed by the name its heading gives. */
 const FIXTURE_SHEETS = new Map(
