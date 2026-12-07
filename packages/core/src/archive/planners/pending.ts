@@ -23,13 +23,20 @@ function holderOf(name: string, everyone: readonly Character[]): Character | und
   return everyone.find((other) => normName(other.name) === normName(name));
 }
 
-/** The links a character's pending entries give, skipping the holder itself and links that exist (`archui.js:86`). */
-function newLinks(character: Character, everyone: readonly Character[]): Relation[] {
+/** What resolving needs of a sheet: its two relation lists. A sheet not saved yet has no id. */
+type RelationSheet = Pick<Character, 'relations' | 'pendingRelations'>;
+
+/** The links a sheet's pending entries give, skipping the holder itself (`selfId`) and links that exist (`archui.js:86`). */
+function newLinks(
+  sheet: RelationSheet,
+  selfId: string | undefined,
+  everyone: readonly Character[],
+): Relation[] {
   const links: Relation[] = [];
-  for (const { name, type, int, view } of character.pendingRelations ?? []) {
+  for (const { name, type, int, view } of sheet.pendingRelations ?? []) {
     const target = holderOf(name, everyone);
-    const known = [...(character.relations ?? []), ...links].some((link) => link.to === target?.id);
-    if (target && target.id !== character.id && !known) {
+    const known = [...(sheet.relations ?? []), ...links].some((link) => link.to === target?.id);
+    if (target && target.id !== selfId && !known) {
       links.push({ to: target.id, type, int: int ?? 0, view: view ?? '' });
     }
   }
@@ -42,18 +49,29 @@ function newLinks(character: Character, everyone: readonly Character[]): Relatio
  * character that has it; a link already there is not doubled; every entry
  * whose name matches anyone is dropped, the holder itself included, and the
  * others stay pending. Returns the same object when nothing changes.
+ * `selfId` is the holder's id, or `undefined` for a sheet not saved yet, which
+ * can link to every character.
  */
-export function resolveOne(character: Character, everyone: readonly Character[]): Character {
-  const pending = character.pendingRelations ?? [];
-  const links = newLinks(character, everyone);
+export function resolveRelations<T extends RelationSheet>(
+  sheet: T,
+  selfId: string | undefined,
+  everyone: readonly Character[],
+): T {
+  const pending = sheet.pendingRelations ?? [];
+  const links = newLinks(sheet, selfId, everyone);
   const remaining = pending.filter(({ name }) => !holderOf(name, everyone));
-  if (links.length === 0 && remaining.length === pending.length) return character;
-  const relations = [...(character.relations ?? []), ...links];
+  if (links.length === 0 && remaining.length === pending.length) return sheet;
+  const relations = [...(sheet.relations ?? []), ...links];
   return {
-    ...character,
+    ...sheet,
     ...(relations.length > 0 ? { relations } : {}),
     pendingRelations: remaining,
   };
+}
+
+/** {@link resolveRelations} for a character that exists. */
+export function resolveOne(character: Character, everyone: readonly Character[]): Character {
+  return resolveRelations(character, character.id, everyone);
 }
 
 /** Replaces the character of a write with its resolved form, when it has one. */

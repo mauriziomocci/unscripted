@@ -8,8 +8,7 @@ import type { ArchiveDeps } from './deps';
 import { archEra } from './era';
 import { generatedOrigin } from './origin';
 import { parseCharacterFile } from './parse';
-import { resolveOne } from './planners/pending';
-import { omitKeys } from './planners/input';
+import { resolveRelations } from './planners/pending';
 import { ROLE_PROMPT_NAMES, archRoleKey } from './roles';
 
 /** The two tones of the generator dialog, in the legacy order (`archfuturo.js:69`); their labels belong to the UI locales. */
@@ -129,13 +128,9 @@ export interface GeneratorDeps extends ArchiveDeps {
   readonly scheduler: Scheduler;
 }
 
-const PREVIEW_ID = 'preview';
-
 /** Links the sheet's relations by name to the characters that exist, as the legacy does before the editor opens (`archfuturo.js:148`). */
 function withLinksResolved(input: CharacterInput, everyone: readonly Character[]): CharacterInput {
-  const holder: Character = { ...input, id: PREVIEW_ID, version: 1, revision: 1, updated: '' };
-  const resolved = resolveOne(holder, everyone);
-  return omitKeys(resolved, new Set(['id', 'version', 'revision', 'updated'])) as CharacterInput;
+  return resolveRelations(input, undefined, everyone);
 }
 
 /**

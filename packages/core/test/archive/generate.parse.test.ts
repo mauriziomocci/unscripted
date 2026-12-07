@@ -126,6 +126,18 @@ describe('generateCharacter (archfuturo.js:109-116, 144-149)', () => {
   });
 });
 
+describe('generateCharacter links (archfuturo.js:148)', () => {
+  it('links to a crew member whatever id they hold, the placeholder of a preview included', async () => {
+    const ada = { id: 'preview', name: 'Ada Verdi', era: 'futuro', status: 'vivo' } as Character;
+    const { client } = scriptedClient([{ value: { scheda: sheet() } }]);
+    const result = await generateCharacter(client, OPTIONS, [ada], deps().deps);
+    const { character } = result as { character: CharacterInput };
+    expect(character.relations).toEqual([
+      { to: 'preview', type: 'colleghi', int: 2, view: 'la migliore che conosco' },
+    ]);
+  });
+});
+
 describe('generateCharacter retries (archfuturo.js:109-116)', () => {
   it('retries a rate limit on the archiveGenerate schedule: 15 s, 30 s, 60 s, then gives up', async () => {
     const { client, requests } = scriptedClient([
