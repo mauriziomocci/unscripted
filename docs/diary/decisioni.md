@@ -379,3 +379,11 @@ Le aggiunte al contratto API previste dal WI-2 in poi (sezione 2.9 della spec). 
 - **I cinque costi:** token: circa 5 punti; tempo: la giornata; qualità: il WI-1 resta coerente con l'artifact vero; modo di lavorare: lo stesso schema degli emendamenti 1 e 2; giocatore: nessuna funzione persa, solo rinviata al suo WI.
 - **Da proporre al proprietario:** un modo per non rincorrere un bersaglio mobile, per esempio fissare un'istantanea dell'artifact per ogni WI.
 - **Stato:** provvisoria, in attesa di conferma.
+
+### D-07-1: emendamento 3 approvato in via provvisoria
+
+- **Chi ha deciso:** la trinità (profilo D-26-7, apertura `spec`). Il coordinatore come Domenico; il giudizio sulle prove da un revisore avversariale indipendente. Riccardo non entra: nessuna interfaccia nuova.
+- **Il ciclo:** giro 1 `VERDICT: NOT CONVERGED`, `FINDINGS: 0/3/6`, `COVERAGE: full`; giro di verifica `VERDICT: CONVERGED`, `FINDINGS: 0/0/2`, `COVERAGE: full`, minori applicati.
+- **Cosa è stato approvato:** `specs/20261113-111328-v1-port/amendment-2026-12-07.md` (AM3-01..AM3-08) e `reference-2026-12-06.md5`: nuovo riferimento con oracolo `live_pub.html` (md5 `cb9adc5b…`); 14 sorgenti nuovi da copiare; 6 tipi di chiamata nuovi (65 in tutto, prima del congelamento); FR-084 tolto dal WI-1 perché manifesto e confronto byte per byte fissano già la pagina; banco golden che esclude dichiaratamente le pause del replay; le aree di gioco nuove come righe di `docs/parity.md` per i loro WI; il backup su file al WI-6.
+- **I cinque costi:** token: circa 4 punti fra inventario, emendamento e due giri; tempo: circa un'ora e un quarto; qualità: nessun requisito del WI-1 resta falso; modo di lavorare: emendamento stretto come deciso in D-07-0; giocatore: nessuna funzione persa.
+- **Stato:** provvisoria, in attesa di conferma.
