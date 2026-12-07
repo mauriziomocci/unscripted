@@ -377,7 +377,7 @@ Le aggiunte al contratto API previste dal WI-2 in poi (sezione 2.9 della spec). 
 - **Perché:** il budget settimanale (59% al 7 dicembre, reset l'11 alle 06:00) concede circa 6,5 punti al giorno; un emendamento completo sulle 30 aggiunte costerebbe più di una giornata, e l'artifact cambia ancora a ritmo di decine di versioni al giorno. Il WI-1 non contiene gioco: progettare ora le funzioni nuove vorrebbe dire rifarle al prossimo cambiamento.
 - **Posizioni:** Matteo chiede che l'enum dei tipi sia completo prima del congelamento e che nessun requisito del WI-1 resti falso; Domenico che il resto aspetti il suo WI.
 - **I cinque costi:** token: circa 5 punti; tempo: la giornata; qualità: il WI-1 resta coerente con l'artifact vero; modo di lavorare: lo stesso schema degli emendamenti 1 e 2; giocatore: nessuna funzione persa, solo rinviata al suo WI.
-- **Da proporre al proprietario:** un modo per non rincorrere un bersaglio mobile, per esempio fissare un'istantanea dell'artifact per ogni WI.
+- **Da proporre al proprietario:** un modo per non rincorrere un bersaglio mobile, per esempio fissare un'istantanea dell'artifact per ogni WI. Risolto dal proprietario con D-07-2.
 - **Stato:** provvisoria, in attesa di conferma.
 
 ### D-07-1: emendamento 3 approvato in via provvisoria
@@ -387,3 +387,11 @@ Le aggiunte al contratto API previste dal WI-2 in poi (sezione 2.9 della spec). 
 - **Cosa è stato approvato:** `specs/20261113-111328-v1-port/amendment-2026-12-07.md` (AM3-01..AM3-08) e `reference-2026-12-06.md5`: nuovo riferimento con oracolo `live_pub.html` (md5 `cb9adc5b…`); 14 sorgenti nuovi da copiare; 6 tipi di chiamata nuovi (65 in tutto, prima del congelamento); FR-084 tolto dal WI-1 perché manifesto e confronto byte per byte fissano già la pagina; banco golden che esclude dichiaratamente le pause del replay; le aree di gioco nuove come righe di `docs/parity.md` per i loro WI; il backup su file al WI-6.
 - **I cinque costi:** token: circa 4 punti fra inventario, emendamento e due giri; tempo: circa un'ora e un quarto; qualità: nessun requisito del WI-1 resta falso; modo di lavorare: emendamento stretto come deciso in D-07-0; giocatore: nessuna funzione persa.
 - **Stato:** provvisoria, in attesa di conferma.
+
+### D-07-2: un'istantanea dell'artifact per ogni WI
+
+- **Parole del proprietario (in chat, 14:35):** «Istantanea per WI», in risposta alla domanda su come gestire i cambiamenti futuri dell'artifact durante il port.
+- **Decisione del proprietario (non provvisoria):** ogni WI comincia fissando il riferimento con un manifesto md5 nuovo; se il riferimento è cambiato dal fissaggio precedente, un emendamento ricopia i sorgenti cambiati e riallinea le citazioni. Le modifiche che il proprietario fa all'artifact dopo il fissaggio aspettano l'inizio del WI successivo e non entrano mai in un WI in corso. Il WI-1 resta fissato su `reference-2026-12-06.md5` fino alla sua chiusura.
+- **Dove è scritta:** regola A-06 della spec ombrello (`specs/20261113-111328-v1-port/spec.md`, sezione 2), che sostituisce il congelamento dell'artifact dopo il WI-1.
+- **Conseguenza pratica:** il controllo del manifesto prima di ogni blocco del WI-1 resta; se fallisce, il WI-1 continua sul riferimento fissato e la differenza si annota per l'emendamento d'apertura del WI-2.
+- **Stato:** decisa dal proprietario.
