@@ -6,7 +6,7 @@ import {
   type BackoffSchedule,
 } from '../../src/llm/backoff';
 
-/** Waits of the legacy loops: 15 s doubling each time (engine.js:13-37, talk.js:78-87, llm.js:39-55, archfuturo.js:109-116). */
+/** Waits of the legacy loops: 15 s doubling each time (engine.js:13-37, talk.js:82-91, llm.js:39-55, archfuturo.js:109-116). */
 const SECONDS = (...values: number[]): number[] => values.map((value) => value * 1000);
 
 /** Waits of a call that fails until its retries run out: attempt a waits step a + 1. */
@@ -37,7 +37,7 @@ describe('BACKOFF_SCHEDULES', () => {
     });
   });
 
-  it('describes the talk show: pause per call, five retries (talk.js:85), no limit on calls at once', () => {
+  it('describes the talk show: pause per call, five retries (talk.js:89), no limit on calls at once', () => {
     expect(BACKOFF_SCHEDULES.talkshow).toEqual({
       baseMs: 15000,
       factor: 2,

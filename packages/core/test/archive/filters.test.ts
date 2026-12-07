@@ -62,7 +62,7 @@ describe('countByStatus (archui.js:231)', () => {
   });
 });
 
-describe('countByEra (talk.js:37-38)', () => {
+describe('countByEra (talk.js:41-42)', () => {
   it('counts the characters that are neither disabled nor deceased, by era', () => {
     const list = [
       character(),

@@ -42,7 +42,7 @@ const LEGACY_FACTOR = 2;
  * The legacy loops, kept apart because their caps differ and goldens replay
  * them: island `engine.js:13-37` (one shared step `coolStep`, capped at 5 so
  * the longest wait is 240 s, `attempt < 5`, two calls at once); talk show
- * `talk.js:85` (`15000 * 2 ** attempt`, `attempt < 5`); Venture `llm.js:51`
+ * `talk.js:89` (`15000 * 2 ** attempt`, `attempt < 5`); Venture `llm.js:51`
  * (`COOL_BASE_MS * 2 ** attempt`, `MAX_RETRY` 4, `MAX_INFLIGHT` 2); archive
  * generator `archfuturo.js:109-116` (a sleep inside the one call,
  * `attempt < 3`). Only the island shares its step.

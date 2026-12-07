@@ -57,7 +57,7 @@ const CharacterShape = z.looseObject({
   updated: z.string(),
   name: z.string(),
   sex: z.enum(['m', 'f']),
-  /** Any integer: the clamps belong to the parser and the editor, not to the record (`engine.js:1347`). */
+  /** Any integer: the clamps belong to the parser and the editor, not to the record (`engine.js:1656`). */
   age: z.int(),
   temper: z.string().optional(),
   short: z.string().optional(),

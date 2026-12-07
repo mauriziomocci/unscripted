@@ -78,12 +78,16 @@ describe('legacy manifest (FR-080)', () => {
   });
 
   it('holds the 14 sources added by the 6 December reference', () => {
-    const missing = ADDED_SOURCES.filter((name) => !existsSync(join(LEGACY, 'island', 'live', name)));
+    const missing = ADDED_SOURCES.filter(
+      (name) => !existsSync(join(LEGACY, 'island', 'live', name)),
+    );
     expect(missing).toEqual([]);
   });
 
   it('holds no image, diary or source archive of the reference', () => {
-    const present = NEVER_VENDORED.filter((name) => existsSync(join(LEGACY, 'island', 'live', name)));
+    const present = NEVER_VENDORED.filter((name) =>
+      existsSync(join(LEGACY, 'island', 'live', name)),
+    );
     expect(present).toEqual([]);
   });
 });

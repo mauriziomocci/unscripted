@@ -4,10 +4,10 @@
  * The list is closed because the strings are persisted data: saved games and
  * archives keep per-kind call counts, and a renamed kind would orphan them.
  * The island, Venture and novel kinds are legacy literals passed verbatim to
- * the legacy `ask` functions (`engine.js:26`, and `engine.js:1492` for
+ * the legacy `ask` functions (`engine.js:26`, and `engine.js:1840` for
  * `god mode`, which keeps its space; `venture.js` through `llm.js:39`;
  * `romanzo.js`). Only the talk show kinds and `archive-generate` are new
- * names fixed by FR-011, because the legacy talk show (`tsAsk`, `talk.js:79`)
+ * names fixed by FR-011, because the legacy talk show (`tsAsk`, `talk.js:82`)
  * and archive generator (`archGenCall`, `archfuturo.js:109`) pass none. A kind used by two
  * environments (`intervista`, `racconto`, `romanzo`) appears once.
  */

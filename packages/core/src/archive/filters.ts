@@ -42,7 +42,7 @@ export function countByStatus(characters: readonly Listed[]): StatusCounts {
   };
 }
 
-/** The characters of the home card that can still play, by era (`talk.js:37-38`). */
+/** The characters of the home card that can still play, by era (`talk.js:41-42`). */
 export function countByEra(
   characters: readonly (Listed & { readonly era?: string | undefined })[],
 ): Record<'present' | 'future' | 'novel', number> {
