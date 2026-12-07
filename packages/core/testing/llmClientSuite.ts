@@ -14,10 +14,14 @@ export type LlmScenario =
   | { readonly outcome: 'budget' }
   /** The call never completes by itself: only the abort signal ends it. */
   | { readonly outcome: 'never_answers' }
-  /** A failure the transport reports with this code. */
+  /**
+   * A failure the transport reports with this code. `timeout` here is the
+   * transport giving up by itself (a server timeout, a gateway timeout), as
+   * opposed to `never_answers`, which only the abort signal ends.
+   */
   | {
       readonly outcome: 'failure';
-      readonly code: Exclude<LlmErrorCode, 'rate_limited' | 'budget' | 'timeout'>;
+      readonly code: Exclude<LlmErrorCode, 'rate_limited' | 'budget'>;
     };
 
 /** Builds a client armed with the scenario for one test. */
@@ -72,8 +76,15 @@ function describeFailures(factory: LlmClientFactory): void {
     await pending;
   });
 
-  it.each(['denied', 'model_refused', 'unparseable', 'unavailable', 'invalid_request'] as const)(
-    'keeps the code %s of any other failure',
+  it.each([
+    'timeout',
+    'denied',
+    'model_refused',
+    'unparseable',
+    'unavailable',
+    'invalid_request',
+  ] as const)(
+    'keeps the code %s of any other failure, a timeout the transport reports by itself included',
     async (code) => {
       await expectFailure(await factory({ outcome: 'failure', code }), { code });
     },
